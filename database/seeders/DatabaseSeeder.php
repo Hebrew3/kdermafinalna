@@ -13,11 +13,26 @@ class DatabaseSeeder extends Seeder
      */
     public function run(): void
     {
+        // Call the seeders to create users and services
+        $this->call([
+            UserRoleSeeder::class,
+            ServiceSeeder::class,
+        ]);
+
+        // Create additional test users using factory
         // User::factory(10)->create();
 
+        // Create a specific test user
         User::factory()->create([
-            'name' => 'Test User',
+            'first_name' => 'Test',
+            'middle_name' => 'Demo',
+            'last_name' => 'User',
             'email' => 'test@example.com',
+            'gender' => 'other',
+            'mobile_number' => '+1234567890',
+            'address' => '123 Test Street, Demo City, DC 12345',
+            'birth_date' => '1995-06-15',
+            'role' => 'client',
         ]);
     }
 }

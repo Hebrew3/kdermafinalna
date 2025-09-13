@@ -22,6 +22,16 @@ class ProfileController extends Controller
     }
 
     /**
+     * Display the client profile view.
+     */
+    public function show(Request $request): View
+    {
+        return view('client.profile', [
+            'user' => $request->user(),
+        ]);
+    }
+
+    /**
      * Update the user's profile information.
      */
     public function update(ProfileUpdateRequest $request): RedirectResponse
@@ -35,6 +45,22 @@ class ProfileController extends Controller
         $request->user()->save();
 
         return Redirect::route('profile.edit')->with('status', 'profile-updated');
+    }
+
+    /**
+     * Update the client profile information.
+     */
+    public function updateClient(ProfileUpdateRequest $request): RedirectResponse
+    {
+        $request->user()->fill($request->validated());
+
+        if ($request->user()->isDirty('email')) {
+            $request->user()->email_verified_at = null;
+        }
+
+        $request->user()->save();
+
+        return Redirect::route('client.profile')->with('status', 'profile-updated');
     }
 
     /**

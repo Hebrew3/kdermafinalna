@@ -28,8 +28,14 @@ class ProfileTest extends TestCase
         $response = $this
             ->actingAs($user)
             ->patch('/profile', [
-                'name' => 'Test User',
+                'first_name' => 'Test',
+                'middle_name' => 'Middle',
+                'last_name' => 'User',
+                'gender' => 'male',
                 'email' => 'test@example.com',
+                'mobile_number' => '+1234567890',
+                'address' => '123 Test St',
+                'birth_date' => '1990-01-01',
             ]);
 
         $response
@@ -38,7 +44,7 @@ class ProfileTest extends TestCase
 
         $user->refresh();
 
-        $this->assertSame('Test User', $user->name);
+        $this->assertSame('Test Middle User', $user->name);
         $this->assertSame('test@example.com', $user->email);
         $this->assertNull($user->email_verified_at);
     }
@@ -50,8 +56,14 @@ class ProfileTest extends TestCase
         $response = $this
             ->actingAs($user)
             ->patch('/profile', [
-                'name' => 'Test User',
+                'first_name' => $user->first_name,
+                'middle_name' => $user->middle_name,
+                'last_name' => $user->last_name,
+                'gender' => $user->gender,
                 'email' => $user->email,
+                'mobile_number' => $user->mobile_number,
+                'address' => $user->address,
+                'birth_date' => $user->birth_date->format('Y-m-d'),
             ]);
 
         $response
