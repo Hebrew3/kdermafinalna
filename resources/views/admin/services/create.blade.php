@@ -13,18 +13,7 @@
                 <p class="text-gray-600 mt-2">Create a new service for your booking system</p>
             </div>
 
-            <!-- Success/Error Messages -->
-            @if(session('success'))
-                <div class="mb-6 p-4 bg-green-100 border border-green-400 text-green-700 rounded-lg">
-                    {{ session('success') }}
-                </div>
-            @endif
-
-            @if(session('error'))
-                <div class="mb-6 p-4 bg-red-100 border border-red-400 text-red-700 rounded-lg">
-                    {{ session('error') }}
-                </div>
-            @endif
+            <!-- Messages are handled by SweetAlert in layout -->
 
             <!-- Service Form -->
             <div class="bg-white rounded-lg shadow-lg p-6">
@@ -250,10 +239,9 @@
                            class="px-6 py-2 border border-gray-300 rounded-lg text-gray-700 hover:bg-gray-50 transition-colors duration-200">
                             Cancel
                         </a>
-                        <button type="submit"
-                                class="px-6 py-2 bg-pink-500 hover:bg-pink-600 text-white rounded-lg transition-colors duration-200">
+                        <x-confirm-button action="create" title="Create Service" text="Are you sure you want to create this service?" class="px-6 py-2 bg-pink-500 hover:bg-pink-600 text-white rounded-lg">
                             Create Service
-                        </button>
+                        </x-confirm-button>
                     </div>
                 </form>
             </div>

@@ -27,6 +27,21 @@ class UserRequest extends FormRequest
         $userId = $this->route('user') ? $this->route('user')->id : null;
         $isUpdate = $this->isMethod('patch') || $this->isMethod('put');
         
+        $isStaffRole = in_array($this->input('role'), ['nurse', 'aesthetician']);
+        $passwordRules = ['string', 'min:8'];
+
+        if ($isUpdate) {
+            array_unshift($passwordRules, 'nullable');
+            $passwordRules[] = 'confirmed';
+        } else {
+            if ($isStaffRole) {
+                array_unshift($passwordRules, 'nullable');
+            } else {
+                array_unshift($passwordRules, 'required');
+                $passwordRules[] = 'confirmed';
+            }
+        }
+
         return [
             'first_name' => ['required', 'string', 'max:255'],
             'middle_name' => ['nullable', 'string', 'max:255'],
@@ -38,17 +53,14 @@ class UserRequest extends FormRequest
                 'max:255',
                 Rule::unique(User::class)->ignore($userId),
             ],
-            'password' => [
-                $isUpdate ? 'nullable' : 'required',
-                'string',
-                'min:8',
-                'confirmed'
-            ],
+            'password' => $passwordRules,
             'gender' => ['required', 'in:male,female,other'],
             'mobile_number' => ['required', 'string', 'max:20'],
             'address' => ['required', 'string', 'max:500'],
             'birth_date' => ['required', 'date', 'before:today'],
-            'role' => ['required', 'in:admin,staff,client'],
+            'role' => ['required', 'in:admin,nurse,aesthetician,client'],
+            'service_ids' => ['required_if:role,aesthetician', 'array', 'min:1'],
+            'service_ids.*' => ['exists:services,id'],
             'profile_picture' => ['nullable', 'image', 'mimes:jpeg,png,jpg,gif', 'max:2048'],
         ];
     }

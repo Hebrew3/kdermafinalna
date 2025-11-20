@@ -39,7 +39,7 @@ class RegisteredUserController extends Controller
             'mobile_number' => ['required', 'string', 'max:20'],
             'address' => ['required', 'string', 'max:500'],
             'birth_date' => ['required', 'date', 'before:today'],
-            'role' => ['nullable', 'in:admin,staff,client'],
+            'role' => ['nullable', 'in:admin,nurse,aesthetician,client'],
         ]);
 
         $user = User::create([
@@ -57,8 +57,8 @@ class RegisteredUserController extends Controller
 
         event(new Registered($user));
 
-        Auth::login($user);
-
-        return redirect(route('dashboard', absolute: false));
+        // Don't auto-login, redirect to login page instead
+        return redirect(route('login'))
+            ->with('success', 'Registration successful! Please log in to continue.');
     }
 }

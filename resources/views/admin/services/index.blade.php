@@ -7,30 +7,15 @@
     <!-- Main Content -->
     <div class="lg:ml-64">
         <div class="p-8">
-            <!-- Page Header -->
             <div class="mb-8">
                 <h1 class="text-3xl font-bold text-gray-900">Services Management</h1>
                 <p class="text-gray-600 mt-2">Manage all available services and treatments</p>
             </div>
 
-            <!-- Success/Error Messages -->
-            @if(session('success'))
-                <div class="mb-6 p-4 bg-green-100 border border-green-400 text-green-700 rounded-lg">
-                    {{ session('success') }}
-                </div>
-            @endif
-
-            @if(session('error'))
-                <div class="mb-6 p-4 bg-red-100 border border-red-400 text-red-700 rounded-lg">
-                    {{ session('error') }}
-                </div>
-            @endif
-
             <!-- Services Content -->
             <div class="bg-white rounded-lg shadow-lg p-6">
                 <div class="flex flex-col md:flex-row justify-between items-start md:items-center mb-6 gap-4">
                     <div>
-                        <h2 class="text-xl font-semibold text-gray-800">All Services</h2>
                         <p class="text-sm text-gray-600 mt-1">Total: {{ $services->total() }} services</p>
                     </div>
 
@@ -173,6 +158,7 @@
                                         <!-- Toggle Status -->
                                         <form method="POST" action="{{ route('admin.services.toggle-status', $service) }}" class="inline">
                                             @csrf
+                                            @method('PATCH')
                                             <button type="submit"
                                                     class="text-sm {{ $service->is_active ? 'text-orange-600 hover:text-orange-800' : 'text-green-600 hover:text-green-800' }}">
                                                 {{ $service->is_active ? 'Deactivate' : 'Activate' }}
@@ -182,6 +168,7 @@
                                         <!-- Toggle Featured -->
                                         <form method="POST" action="{{ route('admin.services.toggle-featured', $service) }}" class="inline">
                                             @csrf
+                                            @method('PATCH')
                                             <button type="submit"
                                                     class="text-sm {{ $service->is_featured ? 'text-gray-600 hover:text-gray-800' : 'text-yellow-600 hover:text-yellow-800' }}">
                                                 {{ $service->is_featured ? 'Unfeature' : 'Feature' }}
@@ -189,12 +176,12 @@
                                         </form>
 
                                         <!-- Delete -->
-                                        <form method="POST" action="{{ route('admin.services.destroy', $service) }}"
-                                              class="inline"
-                                              onsubmit="return confirm('Are you sure you want to delete this service?')">
+                                        <form method="POST" action="{{ route('admin.services.destroy', $service) }}" class="inline">
                                             @csrf
                                             @method('DELETE')
-                                            <button type="submit" class="text-red-600 hover:text-red-800 text-sm">Delete</button>
+                                            <x-confirm-button action="delete" title="Delete Service" text="Are you sure you want to delete this service? This action cannot be undone!" class="text-red-600 hover:text-red-800 text-sm">
+                                                Delete
+                                            </x-confirm-button>
                                         </form>
                                     </div>
                                 </div>

@@ -36,8 +36,19 @@ class RoleBasedLoginController extends Controller
      */
     protected function redirectBasedOnRole($user)
     {
-        // Always redirect to the main dashboard route which includes the sidebars
-        return redirect()->route('dashboard');
+        switch ($user->role) {
+            case 'admin':
+                return redirect()->route('admin.dashboard')->with('success', 'Welcome back, Admin ' . $user->first_name . '!');
+            
+            case 'nurse':
+            case 'aesthetician':
+                return redirect()->route('staff.dashboard')->with('success', 'Welcome back, ' . $user->first_name . '!');
+            
+            case 'client':
+            default:
+                // Redirect clients to landing page with authenticated features
+                return redirect()->route('index.landing')->with('success', 'Welcome back, ' . $user->first_name . '!');
+        }
     }
 
     /**
@@ -50,6 +61,6 @@ class RoleBasedLoginController extends Controller
         $request->session()->invalidate();
         $request->session()->regenerateToken();
 
-        return redirect('/');
+        return redirect('/')->with('success', 'You have been successfully logged out.');
     }
 }

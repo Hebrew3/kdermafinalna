@@ -31,6 +31,8 @@ class ProfileUpdateRequest extends FormRequest
             'mobile_number' => ['required', 'string', 'max:20'],
             'address' => ['required', 'string', 'max:500'],
             'birth_date' => ['required', 'date', 'before:today'],
+            'profile_picture' => ['nullable', 'image', 'mimes:jpeg,png,jpg,gif', 'max:2048'],
+            'remove_profile_picture' => ['nullable', 'boolean'],
         ];
     }
 }

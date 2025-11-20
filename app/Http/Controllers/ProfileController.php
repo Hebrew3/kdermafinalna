@@ -6,8 +6,11 @@ use App\Http\Requests\ProfileUpdateRequest;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Redirect;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\View\View;
+use Illuminate\Validation\Rule;
 
 class ProfileController extends Controller
 {
@@ -26,8 +29,17 @@ class ProfileController extends Controller
      */
     public function show(Request $request): View
     {
+        $user = $request->user();
+        
+        // Return appropriate view based on user role
+        if ($user->isStaffMember()) {
+            return view('staff.profile', [
+                'user' => $user,
+            ]);
+        }
+        
         return view('client.profile', [
-            'user' => $request->user(),
+            'user' => $user,
         ]);
     }
 
@@ -36,31 +48,186 @@ class ProfileController extends Controller
      */
     public function update(ProfileUpdateRequest $request): RedirectResponse
     {
-        $request->user()->fill($request->validated());
+        $user = $request->user();
+        $validated = $request->validated();
 
-        if ($request->user()->isDirty('email')) {
-            $request->user()->email_verified_at = null;
+        // Handle profile picture removal
+        if ($request->has('remove_profile_picture')) {
+            if ($user->profile_picture) {
+                Storage::disk('public')->delete($user->profile_picture);
+            }
+            $validated['profile_picture'] = null;
+        }
+        // Handle profile picture upload
+        elseif ($request->hasFile('profile_picture')) {
+            // Delete old profile picture if exists
+            if ($user->profile_picture) {
+                Storage::disk('public')->delete($user->profile_picture);
+            }
+
+            // Store new profile picture
+            $path = $request->file('profile_picture')->store('profile-pictures', 'public');
+            $validated['profile_picture'] = $path;
         }
 
-        $request->user()->save();
+        $user->fill($validated);
 
-        return Redirect::route('profile.edit')->with('status', 'profile-updated');
+        if ($user->isDirty('email')) {
+            $user->email_verified_at = null;
+        }
+
+        $user->save();
+
+        return Redirect::route('profile.edit')->with('success', 'Profile updated successfully!');
+    }
+
+    /**
+     * Update the staff profile information.
+     */
+    public function updateStaff(Request $request): RedirectResponse
+    {
+        $validated = $request->validate([
+            'first_name' => ['required', 'string', 'max:255'],
+            'middle_name' => ['nullable', 'string', 'max:255'],
+            'last_name' => ['required', 'string', 'max:255'],
+            'gender' => ['required', 'in:male,female,other'],
+            'email' => [
+                'required',
+                'string',
+                'lowercase',
+                'email',
+                'max:255',
+                Rule::unique('users')->ignore($request->user()->id),
+            ],
+            'mobile_number' => ['required', 'string', 'max:20'],
+            'address' => ['required', 'string', 'max:500'],
+            'birth_date' => ['required', 'date', 'before:today'],
+        ]);
+
+        $user = $request->user();
+        $user->fill($validated);
+
+        if ($user->isDirty('email')) {
+            $user->email_verified_at = null;
+        }
+
+        $user->save();
+
+        return Redirect::route('staff.profile')->with('success', 'Profile updated successfully!');
+    }
+
+    /**
+     * Update the staff password.
+     */
+    public function updateStaffPassword(Request $request): RedirectResponse
+    {
+        $request->validate([
+            'current_password' => ['required'],
+            'password' => ['required', 'confirmed', 'min:8'],
+        ]);
+
+        $user = $request->user();
+
+        if (! Hash::check($request->input('current_password'), $user->password)) {
+            return Redirect::route('staff.profile')->withErrors(['current_password' => 'The current password is incorrect.']);
+        }
+
+        $user->password = Hash::make($request->input('password'));
+        $user->save();
+
+        return Redirect::route('staff.profile')->with('success', 'Password updated successfully!');
     }
 
     /**
      * Update the client profile information.
      */
-    public function updateClient(ProfileUpdateRequest $request): RedirectResponse
+    public function updateClient(Request $request): RedirectResponse
     {
-        $request->user()->fill($request->validated());
+        $user = $request->user();
+        $action = $request->input('action', 'personal_info');
 
-        if ($request->user()->isDirty('email')) {
-            $request->user()->email_verified_at = null;
+        if ($action === 'profile_picture') {
+            return $this->updateProfilePicture($request);
+        } elseif ($action === 'remove_picture') {
+            return $this->removeProfilePicture($request);
+        } else {
+            return $this->updatePersonalInfo($request);
+        }
+    }
+
+    /**
+     * Update profile picture.
+     */
+    private function updateProfilePicture(Request $request): RedirectResponse
+    {
+        $request->validate([
+            'profile_picture' => 'required|image|mimes:jpeg,png,jpg,gif|max:2048'
+        ]);
+
+        $user = $request->user();
+
+        // Delete old profile picture if exists
+        if ($user->profile_picture) {
+            \Storage::disk('public')->delete($user->profile_picture);
         }
 
-        $request->user()->save();
+        // Store new profile picture
+        $path = $request->file('profile_picture')->store('profile-pictures', 'public');
+        $user->profile_picture = $path;
+        $user->save();
 
-        return Redirect::route('client.profile')->with('status', 'profile-updated');
+        return Redirect::route('client.profile')->with('success', 'Profile picture updated successfully!');
+    }
+
+    /**
+     * Remove profile picture.
+     */
+    private function removeProfilePicture(Request $request): RedirectResponse
+    {
+        $user = $request->user();
+
+        if ($user->profile_picture) {
+            \Storage::disk('public')->delete($user->profile_picture);
+            $user->profile_picture = null;
+            $user->save();
+        }
+
+        return Redirect::route('client.profile')->with('success', 'Profile picture removed successfully!');
+    }
+
+    /**
+     * Update personal information.
+     */
+    private function updatePersonalInfo(Request $request): RedirectResponse
+    {
+        $validated = $request->validate([
+            'first_name' => ['required', 'string', 'max:255'],
+            'middle_name' => ['nullable', 'string', 'max:255'],
+            'last_name' => ['required', 'string', 'max:255'],
+            'gender' => ['required', 'in:male,female,other'],
+            'email' => [
+                'required',
+                'string',
+                'lowercase',
+                'email',
+                'max:255',
+                Rule::unique('users')->ignore($request->user()->id),
+            ],
+            'mobile_number' => ['required', 'string', 'max:20'],
+            'address' => ['required', 'string', 'max:500'],
+            'birth_date' => ['required', 'date', 'before:today'],
+        ]);
+
+        $user = $request->user();
+        $user->fill($validated);
+
+        if ($user->isDirty('email')) {
+            $user->email_verified_at = null;
+        }
+
+        $user->save();
+
+        return Redirect::route('client.profile')->with('success', 'Profile updated successfully!');
     }
 
     /**

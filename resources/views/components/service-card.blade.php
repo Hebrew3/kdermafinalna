@@ -72,28 +72,28 @@
                 <!-- Toggle Status -->
                 <form method="POST" action="{{ route('admin.services.toggle-status', $service) }}" class="inline">
                     @csrf
-                    <button type="submit"
-                            class="text-sm {{ $service->is_active ? 'text-orange-600 hover:text-orange-800' : 'text-green-600 hover:text-green-800' }}">
+                    @method('PATCH')
+                    <x-confirm-button action="update" title="{{ $service->is_active ? 'Deactivate Service' : 'Activate Service' }}" text="Are you sure you want to {{ $service->is_active ? 'deactivate' : 'activate' }} this service?" class="text-sm {{ $service->is_active ? 'text-orange-600 hover:text-orange-800' : 'text-green-600 hover:text-green-800' }}">
                         {{ $service->is_active ? 'Deactivate' : 'Activate' }}
-                    </button>
+                    </x-confirm-button>
                 </form>
 
                 <!-- Toggle Featured -->
                 <form method="POST" action="{{ route('admin.services.toggle-featured', $service) }}" class="inline">
                     @csrf
-                    <button type="submit"
-                            class="text-sm {{ $service->is_featured ? 'text-gray-600 hover:text-gray-800' : 'text-yellow-600 hover:text-yellow-800' }}">
+                    @method('PATCH')
+                    <x-confirm-button action="update" title="{{ $service->is_featured ? 'Unfeature Service' : 'Feature Service' }}" text="Are you sure you want to {{ $service->is_featured ? 'unfeature' : 'feature' }} this service?" class="text-sm {{ $service->is_featured ? 'text-gray-600 hover:text-gray-800' : 'text-yellow-600 hover:text-yellow-800' }}">
                         {{ $service->is_featured ? 'Unfeature' : 'Feature' }}
-                    </button>
+                    </x-confirm-button>
                 </form>
 
                 <!-- Delete -->
-                <form method="POST" action="{{ route('admin.services.destroy', $service) }}"
-                      class="inline"
-                      onsubmit="return confirm('Are you sure you want to delete this service?')">
+                <form method="POST" action="{{ route('admin.services.destroy', $service) }}" class="inline">
                     @csrf
                     @method('DELETE')
-                    <button type="submit" class="text-red-600 hover:text-red-800 text-sm">Delete</button>
+                    <x-confirm-button action="delete" title="Delete Service" text="Are you sure you want to delete this service? This action cannot be undone!" class="text-red-600 hover:text-red-800 text-sm">
+                        Delete
+                    </x-confirm-button>
                 </form>
             </div>
         </div>

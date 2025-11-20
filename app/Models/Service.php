@@ -22,6 +22,8 @@ class Service extends Model
         'price',
         'duration',
         'category',
+        'required_specialization',
+        'requires_specialization',
         'image',
         'gallery_images',
         'is_active',
@@ -42,6 +44,7 @@ class Service extends Model
         'duration' => 'integer',
         'is_active' => 'boolean',
         'is_featured' => 'boolean',
+        'requires_specialization' => 'boolean',
         'sort_order' => 'integer',
         'gallery_images' => 'array',
         'tags' => 'array',
@@ -134,6 +137,82 @@ class Service extends Model
               ->orWhere('description', 'like', "%{$search}%")
               ->orWhere('short_description', 'like', "%{$search}%")
               ->orWhere('tags', 'like', "%{$search}%");
+        });
+    }
+
+    /**
+     * Get appointments for this service.
+     */
+    public function appointments()
+    {
+        return $this->hasMany(Appointment::class);
+    }
+
+    /**
+     * Get staff members assigned to this service.
+     */
+    public function assignedStaff()
+    {
+        return $this->belongsToMany(User::class, 'staff_services', 'service_id', 'staff_id')
+                    ->whereIn('role', ['nurse', 'aesthetician'])
+                    ->withPivot(['is_primary', 'custom_price', 'proficiency_level', 'notes'])
+                    ->withTimestamps();
+    }
+
+    /**
+     * Get staff members who can perform this service.
+     */
+    public function getQualifiedStaff()
+    {
+        $staffQuery = User::whereIn('role', ['nurse', 'aesthetician'])->where('is_active', true);
+
+        // If this service requires a specific specialization
+        if ($this->requires_specialization && $this->required_specialization) {
+            $staffQuery->whereHas('staffSpecializations', function($query) {
+                $query->where('specialization', $this->required_specialization);
+            });
+        }
+
+        return $staffQuery->get();
+    }
+
+    /**
+     * Check if a staff member can perform this service.
+     */
+    public function canBePerformedBy(User $staff): bool
+    {
+        if (!$staff->isStaffMember()) {
+            return false;
+        }
+
+        // If service doesn't require specialization, any staff can perform it
+        if (!$this->requires_specialization) {
+            return true;
+        }
+
+        // Check if staff has the required specialization
+        return $staff->hasSpecialization($this->required_specialization);
+    }
+
+    /**
+     * Scope to filter services by staff specialization.
+     */
+    public function scopeForStaff($query, User $staff)
+    {
+        if (!$staff->isStaffMember()) {
+            return $query->whereRaw('1 = 0'); // Return no results
+        }
+
+        $staffSpecializations = $staff->getSpecializations();
+
+        return $query->where(function($q) use ($staffSpecializations) {
+            // Services that don't require specialization
+            $q->where('requires_specialization', false)
+              // OR services that require a specialization the staff has
+              ->orWhere(function($subQ) use ($staffSpecializations) {
+                  $subQ->where('requires_specialization', true)
+                       ->whereIn('required_specialization', $staffSpecializations);
+              });
         });
     }
 }

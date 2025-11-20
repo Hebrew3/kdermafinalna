@@ -175,7 +175,7 @@
                             Account Settings
                         </h3>
 
-                        <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
+                        <div id="passwordFields" class="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
                             <!-- Password -->
                             <div>
                                 <label for="password" class="block text-sm font-medium text-gray-700 mb-2">Password *</label>
@@ -200,6 +200,18 @@
                             </div>
                         </div>
 
+                        <div id="autoPasswordNotice" class="hidden bg-blue-50 border border-blue-200 text-blue-900 text-sm rounded-xl p-4 mb-4">
+                            <div class="flex items-start space-x-3">
+                                <svg class="w-5 h-5 mt-0.5 text-blue-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12A9 9 0 11 3 12a9 9 0 0118 0z" />
+                                </svg>
+                                <div>
+                                    <p class="font-semibold">Password is generated automatically</p>
+                                    <p>Staff members receive a secure password via email along with their login instructions. You don't need to set it manually.</p>
+                                </div>
+                            </div>
+                        </div>
+
                         <!-- Role and Profile Picture -->
                         <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
                             <!-- Role -->
@@ -208,10 +220,11 @@
                                 <select id="role" 
                                         name="role" 
                                         required 
+                                        onchange="handleRoleChange()"
                                         class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-pink-500 focus:border-pink-500 @error('role') border-red-500 @enderror">
                                     <option value="">Select Role</option>
-                                    <option value="admin" {{ old('role') === 'admin' ? 'selected' : '' }}>Admin</option>
-                                    <option value="staff" {{ old('role') === 'staff' ? 'selected' : '' }}>Staff</option>
+                                    <option value="nurse" {{ old('role') === 'nurse' ? 'selected' : '' }}>Nurse</option>
+                                    <option value="aesthetician" {{ old('role') === 'aesthetician' ? 'selected' : '' }}>Aesthetician</option>
                                     <option value="client" {{ old('role') === 'client' ? 'selected' : '' }}>Client</option>
                                 </select>
                                 @error('role')
@@ -233,6 +246,89 @@
                                 @enderror
                             </div>
                         </div>
+
+                        <!-- Service Assignment Section (for Nurse and Aesthetician) -->
+                        <div id="serviceAssignmentSection" class="mt-6 hidden">
+                            <div class="bg-blue-50 border border-blue-200 rounded-lg p-4 mb-4">
+                                <div class="flex items-center space-x-2 mb-3">
+                                    <svg class="w-5 h-5 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path>
+                                    </svg>
+                                    <p class="text-sm font-medium text-blue-900">
+                                        <span id="roleServiceText"></span>
+                                    </p>
+                                </div>
+                            </div>
+
+                            <!-- Nurse Service Assignment (Auto Gluta) -->
+                            <div id="nurseServiceSection" class="hidden">
+                                <label class="block text-sm font-medium text-gray-700 mb-2">
+                                    <span class="flex items-center">
+                                        <svg class="w-4 h-4 mr-1 text-green-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path>
+                                        </svg>
+                                        Assigned Service
+                                    </span>
+                                </label>
+                                <div class="bg-green-50 border border-green-200 rounded-lg p-4">
+                                    <p class="text-sm font-semibold text-green-900">Gluta</p>
+                                    <p class="text-xs text-green-700 mt-1">This service will be automatically assigned to the nurse</p>
+                                </div>
+                            </div>
+
+                            <!-- Aesthetician Service Assignment (Multiple Selection) -->
+                            <div id="aestheticianServiceSection" class="hidden">
+                                <label class="block text-sm font-medium text-gray-700 mb-3">
+                                    <span class="flex items-center">
+                                        <svg class="w-4 h-4 mr-1 text-pink-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"></path>
+                                        </svg>
+                                        Select Services <span class="text-red-500 ml-1">*</span>
+                                    </span>
+                                </label>
+                                <div class="border-2 border-gray-200 rounded-xl p-4 max-h-80 overflow-y-auto bg-gray-50">
+                                    <div class="grid grid-cols-1 gap-2">
+                                        @foreach($services as $service)
+                                        <label class="flex items-start space-x-3 p-3 hover:bg-white rounded-lg cursor-pointer transition-colors border border-transparent hover:border-pink-200 hover:shadow-sm group">
+                                            <input type="checkbox" 
+                                                   name="service_ids[]" 
+                                                   value="{{ $service->id }}"
+                                                   class="mt-1 h-5 w-5 text-pink-600 focus:ring-pink-500 border-gray-300 rounded cursor-pointer transition-all"
+                                                   {{ (is_array(old('service_ids')) && in_array($service->id, old('service_ids'))) ? 'checked' : '' }}>
+                                            <div class="flex-1 min-w-0">
+                                                <div class="flex items-center justify-between">
+                                                    <span class="text-sm font-semibold text-gray-900 group-hover:text-pink-600 transition-colors">{{ $service->name }}</span>
+                                                    <span class="text-sm font-bold text-pink-600 ml-2">{{ $service->formatted_price }}</span>
+                                                </div>
+                                                <div class="flex items-center space-x-3 mt-1">
+                                                    <div class="flex items-center text-xs text-gray-500">
+                                                        <svg class="w-3 h-3 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"></path>
+                                                        </svg>
+                                                        {{ $service->formatted_duration }}
+                                                    </div>
+                                                    @if($service->category)
+                                                    <span class="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-gray-200 text-gray-700">
+                                                        {{ ucfirst($service->category) }}
+                                                    </span>
+                                                    @endif
+                                                </div>
+                                            </div>
+                                        </label>
+                                        @endforeach
+                                    </div>
+                                </div>
+                                <p class="mt-3 text-xs text-gray-500 flex items-center">
+                                    <svg class="w-4 h-4 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path>
+                                    </svg>
+                                    Select one or more services that this aesthetician can perform
+                                </p>
+                                @error('service_ids')
+                                    <p class="mt-2 text-sm text-red-600">{{ $message }}</p>
+                                @enderror
+                            </div>
+                        </div>
                     </div>
 
                     <!-- Form Actions -->
@@ -241,13 +337,64 @@
                            class="px-6 py-2 border border-gray-300 rounded-lg text-gray-700 hover:bg-gray-50 transition-colors duration-200">
                             Cancel
                         </a>
-                        <button type="submit" 
-                                class="px-6 py-2 bg-pink-500 hover:bg-pink-600 text-white rounded-lg transition-colors duration-200 font-medium">
+                        <x-confirm-button action="create" title="Create User" text="Are you sure you want to create this user account?" class="px-6 py-2 bg-pink-500 hover:bg-pink-600 text-white rounded-lg font-medium">
                             Create User
-                        </button>
+                        </x-confirm-button>
                     </div>
                 </form>
             </div>
         </div>
     </div>
+
+    <script>
+        function handleRoleChange() {
+            const roleSelect = document.getElementById('role');
+            const selectedRole = roleSelect.value;
+            const serviceSection = document.getElementById('serviceAssignmentSection');
+            const nurseSection = document.getElementById('nurseServiceSection');
+            const aestheticianSection = document.getElementById('aestheticianServiceSection');
+            const roleServiceText = document.getElementById('roleServiceText');
+            const passwordFields = document.getElementById('passwordFields');
+            const passwordInput = document.getElementById('password');
+            const passwordConfirmationInput = document.getElementById('password_confirmation');
+            const autoPasswordNotice = document.getElementById('autoPasswordNotice');
+
+            const isStaffRole = selectedRole === 'nurse' || selectedRole === 'aesthetician';
+
+            if (isStaffRole) {
+                passwordFields.classList.add('hidden');
+                autoPasswordNotice.classList.remove('hidden');
+                passwordInput.removeAttribute('required');
+                passwordConfirmationInput.removeAttribute('required');
+                passwordInput.value = '';
+                passwordConfirmationInput.value = '';
+            } else {
+                passwordFields.classList.remove('hidden');
+                autoPasswordNotice.classList.add('hidden');
+                passwordInput.setAttribute('required', 'required');
+                passwordConfirmationInput.setAttribute('required', 'required');
+            }
+
+            if (selectedRole === 'nurse') {
+                serviceSection.classList.remove('hidden');
+                nurseSection.classList.remove('hidden');
+                aestheticianSection.classList.add('hidden');
+                roleServiceText.innerHTML = '<strong>Nurse Role:</strong> Gluta service will be automatically assigned';
+            } else if (selectedRole === 'aesthetician') {
+                serviceSection.classList.remove('hidden');
+                nurseSection.classList.add('hidden');
+                aestheticianSection.classList.remove('hidden');
+                roleServiceText.innerHTML = '<strong>Aesthetician Role:</strong> Please select the services this aesthetician can perform';
+            } else {
+                serviceSection.classList.add('hidden');
+                nurseSection.classList.add('hidden');
+                aestheticianSection.classList.add('hidden');
+            }
+        }
+
+        // Initialize on page load
+        document.addEventListener('DOMContentLoaded', function() {
+            handleRoleChange();
+        });
+    </script>
 </x-app-layout>

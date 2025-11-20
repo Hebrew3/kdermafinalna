@@ -3,15 +3,114 @@
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\Admin\UserController;
 use App\Http\Controllers\Admin\ServiceController;
+use App\Http\Controllers\Admin\AppointmentController as AdminAppointmentController;
+use App\Http\Controllers\Admin\InventoryController;
+use App\Http\Controllers\Admin\DashboardController as AdminDashboardController;
+use App\Http\Controllers\Admin\AnalyticsController;
+use App\Http\Controllers\Admin\SettingsController;
+use App\Http\Controllers\Admin\ForecastingController;
+use App\Http\Controllers\Client\AppointmentController as ClientAppointmentController;
+use App\Http\Controllers\Client\ServiceController as ClientServiceController;
 use App\Http\Controllers\Auth\RoleBasedLoginController;
+use App\Http\Controllers\WelcomeController;
+use App\Http\Controllers\ChatController;
 use Illuminate\Support\Facades\Route;
 
-Route::get('/', function () {
-    return view('welcome');
+Route::get('/', [WelcomeController::class, 'index'])->name('index.landing');
+
+// Debug route to check Google OAuth configuration
+Route::get('/debug-google-config', function () {
+    return response()->json([
+        'google_client_id' => config('services.google.client_id') ? 'Set' : 'Not Set',
+        'google_client_secret' => config('services.google.client_secret') ? 'Set' : 'Not Set',
+        'google_redirect' => config('services.google.redirect'),
+        'app_url' => config('app.url'),
+    ]);
+})->name('debug.google');
+
+// Debug route to check user avatar
+Route::get('/debug-user-avatar', function () {
+    $user = auth()->user();
+    if (!$user) {
+        return response()->json(['error' => 'Not authenticated']);
+    }
+    
+    return response()->json([
+        'user_id' => $user->id,
+        'google_id' => $user->google_id,
+        'avatar' => $user->avatar,
+        'profile_picture' => $user->profile_picture,
+        'profile_picture_url' => $user->profile_picture_url,
+        'avatar_url' => $user->avatar_url,
+    ]);
+})->middleware('auth')->name('debug.avatar');
+
+// Debug route to test image loading
+Route::get('/test-avatar', function () {
+    $user = auth()->user();
+    if (!$user) {
+        return 'Please log in first';
+    }
+    
+    return view('test-avatar', compact('user'));
+})->middleware('auth')->name('test.avatar');
+
+// Contact form route
+Route::post('/contact', [\App\Http\Controllers\ContactController::class, 'sendMessage'])->name('contact.send');
+
+
+
+// Public appointment booking routes (using main layout, not client dashboard)
+Route::middleware(['auth', 'redirect.role'])->group(function () {
+    Route::get('/book-appointment', [ClientAppointmentController::class, 'create'])->name('appointments.book');
+    Route::post('/book-appointment', [ClientAppointmentController::class, 'store'])->name('appointments.store');
+    Route::get('/appointments/{appointment}', [ClientAppointmentController::class, 'show'])->name('appointments.show');
+    Route::get('/my-appointments', [ClientAppointmentController::class, 'index'])->name('appointments.index');
+    Route::patch('/appointments/{appointment}/cancel', [ClientAppointmentController::class, 'cancel'])->name('appointments.cancel');
+    Route::post('/appointments/{appointment}/feedback', [ClientAppointmentController::class, 'storeFeedback'])->name('appointments.feedback');
+    Route::get('/available-time-slots', [ClientAppointmentController::class, 'getAvailableTimeSlots'])->name('appointments.available-slots');
+    Route::get('/available-staff', [ClientAppointmentController::class, 'getAvailableStaff'])->name('appointments.available-staff');
 });
+
+// Chat routes
+Route::middleware(['auth'])->group(function () {
+    Route::get('/chat', [ChatController::class, 'index'])->name('chat.index');
+    Route::get('/chat/conversations', [ChatController::class, 'getConversations'])->name('chat.conversations');
+    Route::get('/chat/appointment/{appointmentId}', [ChatController::class, 'getConversation'])->name('chat.appointment');
+    Route::get('/chat/{conversationId}/messages', [ChatController::class, 'getMessages'])->name('chat.messages');
+    Route::post('/chat/{conversationId}/send', [ChatController::class, 'sendMessage'])->name('chat.send');
+    Route::post('/chat/{conversationId}/read', [ChatController::class, 'markAsRead'])->name('chat.read');
+    Route::post('/chat/{conversationId}/typing', [ChatController::class, 'handleTyping'])->name('chat.typing');
+});
+
+// Broadcasting authentication
+Route::post('/broadcasting/auth', function (\Illuminate\Http\Request $request) {
+    try {
+        return \Illuminate\Support\Facades\Broadcast::auth($request);
+    } catch (\Exception $e) {
+        \Log::error('Broadcasting auth error: ' . $e->getMessage(), [
+            'exception' => $e,
+            'trace' => $e->getTraceAsString(),
+            'request' => $request->all()
+        ]);
+        return response()->json(['error' => 'Authentication failed: ' . $e->getMessage()], 403);
+    }
+})->middleware(['auth']);
+
 
 // Main dashboard route - redirects based on role
 Route::get('/dashboard', function () {
+    $user = auth()->user();
+
+    if ($user->isAdmin()) {
+        return redirect()->route('admin.dashboard');
+    } elseif ($user->isClient()) {
+        // Redirect clients to landing page with authenticated features
+        return redirect()->route('index.landing')->with('success', 'Welcome back, ' . $user->first_name . '!');
+    } elseif ($user->isStaffMember()) {
+        return redirect()->route('staff.dashboard');
+    }
+
     return view('dashboard');
 })->middleware(['auth', 'verified'])->name('dashboard');
 
@@ -19,9 +118,7 @@ Route::get('/dashboard', function () {
 Route::middleware(['auth', 'verified'])->group(function () {
     // Admin routes
     Route::prefix('admin')->name('admin.')->middleware(['auth', 'verified', 'admin'])->group(function () {
-        Route::get('/dashboard', function () {
-            return view('dashboards.admin');
-        })->name('dashboard');
+        Route::get('/dashboard', [AdminDashboardController::class, 'index'])->name('dashboard');
 
         // User Management - Full CRUD Resource Routes
         Route::resource('users', UserController::class);
@@ -34,40 +131,92 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::patch('/services/{service}/toggle-featured', [ServiceController::class, 'toggleFeatured'])->name('services.toggle-featured');
         Route::get('/services-export', [ServiceController::class, 'export'])->name('services.export');
 
-        Route::get('/appointments', function () {
-            return view('admin.appointments.index');
-        })->name('appointments');
+        // Appointment Management - Full CRUD Resource Routes
+        Route::resource('appointments', AdminAppointmentController::class);
+        Route::patch('/appointments/{appointment}/status', [AdminAppointmentController::class, 'updateStatus'])->name('appointments.update-status');
+        Route::post('/appointments/{appointment}/feedback-reply', [AdminAppointmentController::class, 'replyToFeedback'])->name('appointments.feedback-reply');
+        Route::get('/appointments-calendar', [AdminAppointmentController::class, 'calendar'])->name('appointments.calendar');
 
-        Route::get('/inventory', function () {
-            return view('admin.inventory.index');
-        })->name('inventory');
+        // Inventory Management - Full CRUD Resource Routes
+        Route::resource('inventory', InventoryController::class)->parameters(['inventory' => 'inventoryItem']);
+        Route::patch('/inventory/{inventoryItem}/toggle-status', [InventoryController::class, 'toggleStatus'])->name('inventory.toggle-status');
+        Route::patch('/inventory/{inventoryItem}/stock', [InventoryController::class, 'updateStock'])->name('inventory.update-stock');
+        Route::get('/inventory-low-stock', [InventoryController::class, 'lowStock'])->name('inventory.low-stock');
+        Route::get('/inventory-expiring', [InventoryController::class, 'expiring'])->name('inventory.expiring');
 
-        Route::get('/analytics', function () {
-            return view('admin.analytics.index');
-        })->name('analytics');
+        // POS (Point of Sale) Management
+        Route::get('/pos', [\App\Http\Controllers\Admin\PosController::class, 'index'])->name('pos.index');
+        Route::get('/pos/products', [\App\Http\Controllers\Admin\PosController::class, 'getProducts'])->name('pos.products');
+        Route::post('/pos/process-sale', [\App\Http\Controllers\Admin\PosController::class, 'processSale'])->name('pos.process-sale');
+        Route::get('/pos/receipt/{sale}', [\App\Http\Controllers\Admin\PosController::class, 'getReceipt'])->name('pos.receipt');
+        Route::get('/pos/receipt/{sale}/print', [\App\Http\Controllers\Admin\PosController::class, 'printReceipt'])->name('pos.print-receipt');
 
-        Route::get('/settings', function () {
-            return view('admin.settings.index');
-        })->name('settings');
+        // Sales Management & Analytics
+        Route::get('/sales', [\App\Http\Controllers\Admin\SalesController::class, 'index'])->name('sales.index');
+        Route::get('/sales/{sale}', [\App\Http\Controllers\Admin\SalesController::class, 'show'])->name('sales.show');
+        Route::get('/sales-export', [\App\Http\Controllers\Admin\SalesController::class, 'export'])->name('sales.export');
+
+        // Analytics
+        Route::get('/analytics', [AnalyticsController::class, 'index'])->name('analytics');
+        Route::get('/analytics/export', [AnalyticsController::class, 'export'])->name('analytics.export');
+
+        // Forecasting
+        Route::get('/forecasting', [ForecastingController::class, 'index'])->name('forecasting');
+        Route::get('/forecasting/export', [ForecastingController::class, 'export'])->name('forecasting.export');
+        Route::get('/forecasting/service', [ForecastingController::class, 'getServiceForecast'])->name('forecasting.service');
+
+        // Settings
+        Route::get('/settings', [SettingsController::class, 'index'])->name('settings.index');
+        Route::post('/settings/general', [SettingsController::class, 'updateGeneral'])->name('settings.update-general');
+        Route::post('/settings/business', [SettingsController::class, 'updateBusiness'])->name('settings.update-business');
+        Route::post('/settings/notifications', [SettingsController::class, 'updateNotifications'])->name('settings.update-notifications');
+        Route::post('/settings/payments', [SettingsController::class, 'updatePayments'])->name('settings.update-payments');
+        Route::post('/settings/system', [SettingsController::class, 'updateSystem'])->name('settings.update-system');
+
+        // Staff Unavailability Management
+        Route::resource('staff-unavailability', \App\Http\Controllers\Admin\StaffUnavailabilityController::class);
+        Route::post('/staff-unavailability/{notification}/respond', [\App\Http\Controllers\Admin\StaffUnavailabilityController::class, 'handleClientResponse'])->name('staff-unavailability.respond');
+
+        // Staff Schedule Management
+        Route::get('/staff-schedule', [\App\Http\Controllers\Admin\StaffScheduleController::class, 'index'])->name('staff-schedule.index');
+        Route::get('/staff-schedule/{staff}/edit', [\App\Http\Controllers\Admin\StaffScheduleController::class, 'edit'])->name('staff-schedule.edit');
+        Route::put('/staff-schedule/{staff}', [\App\Http\Controllers\Admin\StaffScheduleController::class, 'update'])->name('staff-schedule.update');
+        Route::post('/staff-schedule/weekend-coverage', [\App\Http\Controllers\Admin\StaffScheduleController::class, 'updateWeekendCoverage'])->name('staff-schedule.weekend-coverage');
+        Route::get('/staff-availability', [\App\Http\Controllers\Admin\StaffScheduleController::class, 'getAvailability'])->name('staff-schedule.availability');
+
+        // Staff Service Assignment Management
+        Route::resource('staff-services', \App\Http\Controllers\Admin\StaffServiceController::class);
+        Route::get('/staff-services-available', [\App\Http\Controllers\Admin\StaffServiceController::class, 'getAvailableServices'])->name('staff-services.available');
+
+        // Staff Leave Approval
+        Route::get('/staff-leave', [\App\Http\Controllers\Admin\StaffLeaveController::class, 'index'])->name('staff-leave.index');
+        Route::post('/staff-leave/{leave}/approve', [\App\Http\Controllers\Admin\StaffLeaveController::class, 'approve'])->name('staff-leave.approve');
+        Route::post('/staff-leave/{leave}/reject', [\App\Http\Controllers\Admin\StaffLeaveController::class, 'reject'])->name('staff-leave.reject');
     });
 
     // Staff routes
-    Route::prefix('staff')->name('staff.')->group(function () {
-        Route::get('/dashboard', function () {
-            return view('dashboards.staff');
-        })->name('dashboard');
+    Route::prefix('staff')->name('staff.')->middleware(['auth', 'verified', 'staff'])->group(function () {
+        Route::get('/dashboard', [\App\Http\Controllers\Staff\DashboardController::class, 'index'])->name('dashboard');
 
-        Route::get('/schedule', function () {
-            return view('staff.schedule');
-        })->name('schedule');
+        // Schedule Management
+        Route::get('/schedule', [\App\Http\Controllers\Staff\ScheduleController::class, 'index'])->name('schedule');
+        Route::post('/schedule', [\App\Http\Controllers\Staff\ScheduleController::class, 'update'])->name('schedule.update');
+        Route::post('/schedule/unavailability', [\App\Http\Controllers\Staff\ScheduleController::class, 'addUnavailability'])->name('schedule.add-unavailability');
+        Route::delete('/schedule/unavailability/{id}', [\App\Http\Controllers\Staff\ScheduleController::class, 'removeUnavailability'])->name('schedule.remove-unavailability');
+        Route::get('/schedule/test-availability', [\App\Http\Controllers\Staff\ScheduleController::class, 'testAvailability'])->name('schedule.test-availability');
 
-        Route::get('/clients', function () {
-            return view('staff.clients');
-        })->name('clients');
+        // Leave requests
+        Route::get('/leave', [\App\Http\Controllers\Staff\LeaveController::class, 'index'])->name('leave.index');
+        Route::post('/leave', [\App\Http\Controllers\Staff\LeaveController::class, 'store'])->name('leave.store');
 
-        Route::get('/services', function () {
-            return view('staff.services');
-        })->name('services');
+        // Client Management
+        Route::get('/clients', [\App\Http\Controllers\Staff\ClientController::class, 'index'])->name('clients');
+        Route::get('/clients/{client}', [\App\Http\Controllers\Staff\ClientController::class, 'show'])->name('clients.show');
+
+        // Services
+        Route::get('/services', [\App\Http\Controllers\Staff\ServiceController::class, 'index'])->name('services');
+        Route::get('/services/{service}', [\App\Http\Controllers\Staff\ServiceController::class, 'show'])->name('services.show');
+        Route::get('/my-services', [\App\Http\Controllers\Staff\ServiceController::class, 'myServices'])->name('my-services');
 
         Route::get('/messages', function () {
             return view('staff.messages');
@@ -76,21 +225,52 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::get('/help', function () {
             return view('staff.help');
         })->name('help');
+
+        // Staff Profile Management
+        Route::get('/profile', [ProfileController::class, 'show'])->name('profile');
+        Route::patch('/profile', [ProfileController::class, 'updateStaff'])->name('profile.update');
+        Route::patch('/profile/password', [ProfileController::class, 'updateStaffPassword'])->name('profile.update-password');
+
+        // Debug route to check schedule data
+        Route::get('/debug-schedule', function () {
+            $staff = auth()->user();
+            $schedules = \App\Models\StaffSchedule::where('staff_id', $staff->id)->get();
+            
+            return response()->json([
+                'staff_id' => $staff->id,
+                'schedules_count' => $schedules->count(),
+                'schedules' => $schedules->toArray(),
+                'table_exists' => \Schema::hasTable('staff_schedules'),
+                'columns' => \Schema::getColumnListing('staff_schedules')
+            ]);
+        })->name('debug.schedule');
     });
 
     // Client routes
-    Route::prefix('client')->name('client.')->group(function () {
-        Route::get('/dashboard', function () {
-            return view('dashboards.client');
-        })->name('dashboard');
+    Route::prefix('client')->name('client.')->middleware(['auth', 'verified', 'client'])->group(function () {
+        // Client Appointment Management
+        Route::resource('appointments', ClientAppointmentController::class)->except(['destroy']);
+        Route::patch('/appointments/{appointment}/cancel', [ClientAppointmentController::class, 'cancel'])->name('appointments.cancel');
+        Route::post('/appointments/{appointment}/feedback', [ClientAppointmentController::class, 'storeFeedback'])->name('appointments.feedback');
+        Route::get('/available-time-slots', [ClientAppointmentController::class, 'getAvailableTimeSlots'])->name('appointments.available-slots');
+        Route::get('/available-staff', [ClientAppointmentController::class, 'getAvailableStaff'])->name('appointments.available-staff');
 
-        Route::get('/appointments', function () {
-            return view('client.appointments');
-        })->name('appointments');
+        // Client Services
+        Route::get('/services', [ClientServiceController::class, 'index'])->name('services');
+        Route::get('/services/{service}', [ClientServiceController::class, 'show'])->name('services.show');
 
-        Route::get('/services', function () {
-            return view('client.services');
-        })->name('services');
+        // Client Notifications
+        Route::get('/notifications', [\App\Http\Controllers\Client\NotificationController::class, 'index'])->name('notifications.index');
+        Route::get('/notifications/{notification}', [\App\Http\Controllers\Client\NotificationController::class, 'show'])->name('notifications.show');
+        Route::post('/notifications/{notification}/respond', [\App\Http\Controllers\Client\NotificationController::class, 'respondToUnavailability'])->name('notifications.respond');
+        Route::patch('/notifications/{notification}/read', [\App\Http\Controllers\Client\NotificationController::class, 'markAsRead'])->name('notifications.mark-read');
+        Route::post('/notifications/mark-all-read', [\App\Http\Controllers\Client\NotificationController::class, 'markAllAsRead'])->name('notifications.mark-all-read');
+        Route::get('/notifications-count', [\App\Http\Controllers\Client\NotificationController::class, 'getUnreadCount'])->name('notifications.count');
+
+        // Chatbot
+        Route::get('/chatbot', [\App\Http\Controllers\Client\ChatbotController::class, 'index'])->name('chatbot.index');
+        Route::post('/chatbot/send', [\App\Http\Controllers\Client\ChatbotController::class, 'sendMessage'])->name('chatbot.send');
+        Route::get('/chatbot/{conversationId}/messages', [\App\Http\Controllers\Client\ChatbotController::class, 'getMessages'])->name('chatbot.messages');
 
         Route::get('/payments', function () {
             return view('client.payments');
@@ -109,7 +289,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
     });
 });
 
-Route::middleware('auth')->group(function () {
+Route::middleware(['auth', 'redirect.role'])->group(function () {
     Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');
     Route::patch('/profile', [ProfileController::class, 'update'])->name('profile.update');
     Route::delete('/profile', [ProfileController::class, 'destroy'])->name('profile.destroy');

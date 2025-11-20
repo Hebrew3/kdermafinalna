@@ -1,6 +1,30 @@
-<x-guest-layout>
-    <div class="min-h-screen bg-gray-50 flex items-center justify-center py-12 px-4 sm:px-6 lg:px-8">
-        <div class="max-w-4xl w-full space-y-8">
+<!DOCTYPE html>
+<html lang="{{ str_replace('_', '-', app()->getLocale()) }}">
+    <head>
+        <meta charset="utf-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <meta name="csrf-token" content="{{ csrf_token() }}">
+
+        <title>{{ config('app.name', 'Laravel') }}</title>
+
+        <!-- Fonts -->
+        <link rel="preconnect" href="https://fonts.bunny.net">
+        <link href="https://fonts.bunny.net/css?family=figtree:400,500,600&display=swap" rel="stylesheet" />
+
+        <!-- Scripts -->
+        @vite(['resources/css/app.css', 'resources/js/app.js'])
+    </head>
+    <body class="font-sans text-gray-900 antialiased">
+        <!-- Hero Background with same styling as landing page -->
+        <section class="relative bg-gradient-to-br from-pink-50 via-white to-rose-50 overflow-hidden min-h-screen">
+            <!-- Decorative gradient blur elements -->
+            <div class="absolute -top-32 -left-32 w-96 h-96 bg-pink-300/30 rounded-full blur-3xl"></div>
+            <div class="absolute bottom-0 right-0 w-[500px] h-[500px] bg-rose-200/30 rounded-full blur-3xl"></div>
+            
+            <div class="relative z-10 flex items-center min-h-screen">
+                <div class="max-w-4xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-12">
+                    <div class="bg-white/80 backdrop-blur-md rounded-3xl shadow-2xl p-8 border border-pink-100">
+                        <div class="space-y-8">
             <!-- Register Form -->
 
             <!-- Header Section -->
@@ -164,9 +188,15 @@
                                 </svg>
                             </div>
                             <x-text-input id="password"
-                                class="block w-full pl-10 pr-3 py-3 border border-pink-200 rounded-xl focus:ring-2 focus:ring-pink-500 focus:border-pink-500 transition-colors duration-200 bg-pink-50/50"
+                                class="block w-full pl-10 pr-12 py-3 border border-pink-200 rounded-xl focus:ring-2 focus:ring-pink-500 focus:border-pink-500 transition-colors duration-200 bg-pink-50/50"
                                 type="password" name="password" required autocomplete="new-password"
                                 placeholder="Create a strong password" />
+                            <button type="button" onclick="togglePassword('password')" class="absolute inset-y-0 right-0 pr-3 flex items-center">
+                                <svg id="password-eye" class="h-5 w-5 text-pink-400 hover:text-pink-600 cursor-pointer" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"></path>
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"></path>
+                                </svg>
+                            </button>
                         </div>
                         <x-input-error :messages="$errors->get('password')" class="mt-2 text-rose-600 text-sm" />
                     </div>
@@ -183,9 +213,15 @@
                                 </svg>
                             </div>
                             <x-text-input id="password_confirmation"
-                                class="block w-full pl-10 pr-3 py-3 border border-pink-200 rounded-xl focus:ring-2 focus:ring-pink-500 focus:border-pink-500 transition-colors duration-200 bg-pink-50/50"
+                                class="block w-full pl-10 pr-12 py-3 border border-pink-200 rounded-xl focus:ring-2 focus:ring-pink-500 focus:border-pink-500 transition-colors duration-200 bg-pink-50/50"
                                 type="password" name="password_confirmation" required autocomplete="new-password"
                                 placeholder="Confirm your password" />
+                            <button type="button" onclick="togglePassword('password_confirmation')" class="absolute inset-y-0 right-0 pr-3 flex items-center">
+                                <svg id="password_confirmation-eye" class="h-5 w-5 text-pink-400 hover:text-pink-600 cursor-pointer" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"></path>
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"></path>
+                                </svg>
+                            </button>
                         </div>
                         <x-input-error :messages="$errors->get('password_confirmation')" class="mt-2 text-rose-600 text-sm" />
                     </div>
@@ -216,12 +252,37 @@
                 </div>
             </form>
 
-            <!-- Footer -->
-            <div class="text-center">
-                <p class="text-xs text-gray-500">
-                    © {{ date('Y') }} K-Derma Booking System. All rights reserved.
-                </p>
+                            <!-- Footer -->
+                            <div class="text-center">
+                                <p class="text-xs text-gray-500">
+                                    © {{ date('Y') }} K-Derma Booking System. All rights reserved.
+                                </p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
             </div>
-        </div>
-    </div>
-</x-guest-layout>
+        </section>
+
+        <script>
+            // Password toggle functionality
+            function togglePassword(fieldId) {
+                const passwordField = document.getElementById(fieldId);
+                const eyeIcon = document.getElementById(fieldId + '-eye');
+                
+                if (passwordField.type === 'password') {
+                    passwordField.type = 'text';
+                    eyeIcon.innerHTML = `
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13.875 18.825A10.05 10.05 0 0112 19c-4.478 0-8.268-2.943-9.543-7a9.97 9.97 0 011.563-3.029m5.858.908a3 3 0 114.243 4.243M9.878 9.878l4.242 4.242M9.878 9.878L3 3m6.878 6.878L21 21"></path>
+                    `;
+                } else {
+                    passwordField.type = 'password';
+                    eyeIcon.innerHTML = `
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"></path>
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"></path>
+                    `;
+                }
+            }
+        </script>
+    </body>
+</html>

@@ -126,6 +126,20 @@ class ServiceSeeder extends Seeder
                 'meta_title' => 'Dermaplaning Treatment - Gentle Skin Exfoliation',
                 'meta_description' => 'Professional dermaplaning treatment for smoother, brighter skin. Safe and effective exfoliation.',
             ],
+            [
+                'name' => 'Gluta',
+                'description' => 'Glutathione injection treatment for skin whitening and brightening. Safe and effective treatment for achieving a more even skin tone.',
+                'short_description' => 'Glutathione injection for skin whitening and brightening',
+                'price' => 3000.00,
+                'duration' => 30,
+                'category' => 'injection',
+                'is_active' => true,
+                'is_featured' => true,
+                'sort_order' => 9,
+                'tags' => ['gluta', 'glutathione', 'whitening', 'brightening', 'injection'],
+                'meta_title' => 'Glutathione Injection - Skin Whitening Treatment',
+                'meta_description' => 'Professional glutathione injection treatment for skin whitening and brightening. Safe and effective.',
+            ],
         ];
 
         foreach ($services as $serviceData) {

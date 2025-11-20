@@ -13,9 +13,38 @@
         @csrf
     </form>
 
-    <form method="post" action="{{ route('profile.update') }}" class="mt-6 space-y-6">
+    <form method="post" action="{{ route('profile.update') }}" class="mt-6 space-y-6" enctype="multipart/form-data">
         @csrf
         @method('patch')
+
+        <!-- Profile Picture Upload -->
+        <div class="flex items-center space-x-6">
+            <div class="shrink-0" id="profile-preview">
+                <x-user-avatar :user="$user" size="lg" />
+            </div>
+            <div class="flex-1">
+                <label for="profile_picture" class="block text-sm font-medium text-gray-700 mb-2">
+                    Profile Picture
+                </label>
+                <div class="flex items-center space-x-4">
+                    <input type="file" 
+                           id="profile_picture" 
+                           name="profile_picture" 
+                           accept="image/*"
+                           class="block w-full text-sm text-gray-500 file:mr-4 file:py-2 file:px-4 file:rounded-full file:border-0 file:text-sm file:font-semibold file:bg-pink-50 file:text-pink-700 hover:file:bg-pink-100">
+                    @if($user->profile_picture)
+                        <button type="button" onclick="removeProfilePicture()" 
+                                class="text-sm text-red-600 hover:text-red-800">
+                            Remove
+                        </button>
+                    @endif
+                </div>
+                <p class="mt-1 text-xs text-gray-500">PNG, JPG, GIF up to 2MB</p>
+                @error('profile_picture')
+                    <p class="mt-1 text-sm text-red-600">{{ $message }}</p>
+                @enderror
+            </div>
+        </div>
 
         <div class="grid grid-cols-1 gap-4 sm:grid-cols-3">
             <div>
@@ -103,4 +132,67 @@
             @endif
         </div>
     </form>
+
+    <!-- JavaScript for profile picture handling -->
+    <script>
+        document.addEventListener('DOMContentLoaded', function() {
+            const profileInput = document.getElementById('profile_picture');
+            const profilePreview = document.getElementById('profile-preview');
+
+            // Handle file selection and preview
+            profileInput.addEventListener('change', function(event) {
+                const file = event.target.files[0];
+                if (file) {
+                    const reader = new FileReader();
+                    reader.onload = function(e) {
+                        profilePreview.innerHTML = `
+                            <img class="h-16 w-16 object-cover rounded-full ring-2 ring-pink-200" 
+                                 src="${e.target.result}" 
+                                 alt="Profile Preview">
+                        `;
+                    };
+                    reader.readAsDataURL(file);
+                }
+            });
+        });
+
+        // Function to remove profile picture
+        function removeProfilePicture() {
+            Swal.fire({
+                title: 'Remove Profile Picture?',
+                text: 'Are you sure you want to remove your profile picture?',
+                icon: 'warning',
+                showCancelButton: true,
+                confirmButtonColor: '#ec4899',
+                cancelButtonColor: '#6b7280',
+                confirmButtonText: 'Yes, remove it!'
+            }).then((result) => {
+                if (result.isConfirmed) {
+                // Create a hidden input to indicate removal
+                const form = document.querySelector('form[action="{{ route('profile.update') }}"]');
+                const removeInput = document.createElement('input');
+                removeInput.type = 'hidden';
+                removeInput.name = 'remove_profile_picture';
+                removeInput.value = '1';
+                form.appendChild(removeInput);
+                
+                // Reset the preview to default
+                const profilePreview = document.getElementById('profile-preview');
+                profilePreview.innerHTML = `
+                    <div class="h-16 w-16 bg-pink-100 rounded-full flex items-center justify-center ring-2 ring-pink-200">
+                        <svg class="h-8 w-8 text-pink-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"></path>
+                        </svg>
+                    </div>
+                `;
+                
+                // Clear the file input
+                document.getElementById('profile_picture').value = '';
+                
+                // Hide the remove button
+                event.target.style.display = 'none';
+                }
+            });
+        }
+    </script>
 </section>

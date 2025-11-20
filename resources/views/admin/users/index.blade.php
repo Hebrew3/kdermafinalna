@@ -13,18 +13,7 @@
                 <p class="text-gray-600 mt-2">Manage all users, clients, and staff members</p>
             </div>
 
-            <!-- Success/Error Messages -->
-            @if(session('success'))
-                <div class="mb-6 p-4 bg-green-100 border border-green-400 text-green-700 rounded-lg">
-                    {{ session('success') }}
-                </div>
-            @endif
-            
-            @if(session('error'))
-                <div class="mb-6 p-4 bg-red-100 border border-red-400 text-red-700 rounded-lg">
-                    {{ session('error') }}
-                </div>
-            @endif
+            <!-- Messages are handled by SweetAlert in layout -->
 
             <!-- User Management Content -->
             <div class="bg-white rounded-lg shadow-lg p-6">
@@ -68,7 +57,8 @@
                                     class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-pink-500 focus:border-pink-500">
                                 <option value="">All Roles</option>
                                 <option value="admin" {{ request('role') === 'admin' ? 'selected' : '' }}>Admin</option>
-                                <option value="staff" {{ request('role') === 'staff' ? 'selected' : '' }}>Staff</option>
+                                <option value="nurse" {{ request('role') === 'nurse' ? 'selected' : '' }}>Nurse</option>
+                                <option value="aesthetician" {{ request('role') === 'aesthetician' ? 'selected' : '' }}>Aesthetician</option>
                                 <option value="client" {{ request('role') === 'client' ? 'selected' : '' }}>Client</option>
                             </select>
                         </div>
@@ -209,16 +199,12 @@
                                                         @endif
                                                     </button>
                                                 </form>
-                                                <form method="POST" action="{{ route('admin.users.destroy', $user) }}" class="inline" 
-                                                      onsubmit="return confirm('Are you sure you want to delete this user? This action cannot be undone.')">
+                                                <form method="POST" action="{{ route('admin.users.destroy', $user) }}" class="inline">
                                                     @csrf
                                                     @method('DELETE')
-                                                    <button type="submit" 
-                                                            class="text-red-600 hover:text-red-900" title="Delete">
-                                                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path>
-                                                        </svg>
-                                                    </button>
+                                                    <x-confirm-button action="delete" title="Delete User" text="Are you sure you want to delete this user? This action cannot be undone!" class="text-red-600 hover:text-red-900 font-medium">
+                                                        Delete
+                                                    </x-confirm-button>
                                                 </form>
                                             @endif
                                         </div>

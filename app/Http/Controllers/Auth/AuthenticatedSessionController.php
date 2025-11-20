@@ -28,7 +28,35 @@ class AuthenticatedSessionController extends Controller
 
         $request->session()->regenerate();
 
-        return redirect()->intended(route('dashboard', absolute: false));
+        // Redirect based on user role
+        return $this->redirectBasedOnRole(Auth::user());
+    }
+
+    /**
+     * Redirect user based on their role
+     */
+    protected function redirectBasedOnRole($user)
+    {
+        $intendedUrl = session('url.intended');
+        
+        // If there's an intended URL, redirect there first
+        if ($intendedUrl) {
+            return redirect()->intended();
+        }
+
+        // Otherwise, redirect based on role
+        switch ($user->role) {
+            case 'admin':
+                return redirect()->route('admin.dashboard')->with('success', 'Welcome back, Admin ' . $user->first_name . '!');
+            
+            case 'staff':
+                return redirect()->route('staff.dashboard')->with('success', 'Welcome back, ' . $user->first_name . '!');
+            
+            case 'client':
+            default:
+                // Redirect clients to landing page with authenticated features
+                return redirect()->route('index.landing')->with('success', 'Welcome back, ' . $user->first_name . '!');
+        }
     }
 
     /**
@@ -42,6 +70,6 @@ class AuthenticatedSessionController extends Controller
 
         $request->session()->regenerateToken();
 
-        return redirect('/');
+        return redirect('/')->with('success', 'You have been successfully logged out.');
     }
 }

@@ -41,18 +41,6 @@
                 <p class="text-gray-600">Complete user information and activity</p>
             </div>
 
-            <!-- Success/Error Messages -->
-            @if(session('success'))
-                <div class="mb-6 p-4 bg-green-100 border border-green-400 text-green-700 rounded-lg">
-                    {{ session('success') }}
-                </div>
-            @endif
-            
-            @if(session('error'))
-                <div class="mb-6 p-4 bg-red-100 border border-red-400 text-red-700 rounded-lg">
-                    {{ session('error') }}
-                </div>
-            @endif
 
             <!-- User Information Grid -->
             <div class="grid grid-cols-1 lg:grid-cols-3 gap-8">

@@ -12,9 +12,16 @@ use Illuminate\View\View;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Str;
+use App\Services\PHPMailerService;
 
 class UserController extends Controller
 {
+    public function __construct(private PHPMailerService $phpMailerService)
+    {
+    }
+
     /**
      * Display a listing of users with search and filter functionality.
      */
@@ -53,7 +60,8 @@ class UserController extends Controller
      */
     public function create(): View
     {
-        return view('admin.users.create');
+        $services = \App\Models\Service::active()->orderBy('name')->get();
+        return view('admin.users.create', compact('services'));
     }
 
     /**
@@ -63,8 +71,16 @@ class UserController extends Controller
     {
         $validated = $request->validated();
 
+        $plainPassword = $validated['password'] ?? null;
+        $isStaffRole = $this->isStaffRole($validated['role'] ?? null);
+
         // Hash the password
-        $validated['password'] = Hash::make($validated['password']);
+        if ($isStaffRole) {
+            $plainPassword = Str::random(12);
+            $validated['password'] = Hash::make($plainPassword);
+        } else {
+            $validated['password'] = Hash::make($validated['password']);
+        }
         $validated['email_verified_at'] = now(); // Auto-verify admin created users
 
         // Handle profile picture upload
@@ -75,6 +91,12 @@ class UserController extends Controller
         }
 
         $user = User::create($validated);
+
+        // Assign services based on role
+        if ($user->isStaffMember()) {
+            $this->assignServicesToStaff($user, $request);
+            $this->sendStaffCredentialsEmail($user, $plainPassword);
+        }
 
         return redirect()
             ->route('admin.users.show', $user)
@@ -94,7 +116,9 @@ class UserController extends Controller
      */
     public function edit(User $user): View
     {
-        return view('admin.users.edit', compact('user'));
+        $services = \App\Models\Service::active()->orderBy('name')->get();
+        $assignedServiceIds = $user->assignedServices()->pluck('service_id')->toArray();
+        return view('admin.users.edit', compact('user', 'services', 'assignedServiceIds'));
     }
 
     /**
@@ -121,7 +145,73 @@ class UserController extends Controller
             $validated['profile_picture'] = $file->store('profile_pictures', 'public');
         }
 
+        $oldRole = $user->role;
         $user->update($validated);
+
+        // Handle service assignments if role changed to/from nurse/aesthetician
+        if (in_array($user->role, ['nurse', 'aesthetician'])) {
+            // If role changed, clear old assignments and assign new ones
+            if ($oldRole !== $user->role) {
+                \App\Models\StaffService::where('staff_id', $user->id)->delete();
+            }
+            
+            // Update service assignments
+            if ($user->role === 'nurse') {
+                // For nurses, ensure Gluta is assigned
+                $glutaService = \App\Models\Service::where('name', 'Gluta')->first();
+                if ($glutaService) {
+                    \App\Models\StaffService::firstOrCreate(
+                        [
+                            'staff_id' => $user->id,
+                            'service_id' => $glutaService->id,
+                        ],
+                        [
+                            'is_primary' => true,
+                            'proficiency_level' => 5,
+                            'notes' => 'Auto-assigned Gluta service for nurse role',
+                        ]
+                    );
+                }
+                // Remove any other services for nurses
+                \App\Models\StaffService::where('staff_id', $user->id)
+                    ->where('service_id', '!=', $glutaService->id ?? 0)
+                    ->delete();
+            } elseif ($user->role === 'aesthetician') {
+                // For aestheticians, sync selected services
+                if ($request->has('service_ids') && is_array($request->service_ids)) {
+                    // Get current assignments
+                    $currentServiceIds = \App\Models\StaffService::where('staff_id', $user->id)
+                        ->pluck('service_id')
+                        ->toArray();
+                    
+                    // Services to add
+                    $servicesToAdd = array_diff($request->service_ids, $currentServiceIds);
+                    foreach ($servicesToAdd as $serviceId) {
+                        \App\Models\StaffService::create([
+                            'staff_id' => $user->id,
+                            'service_id' => $serviceId,
+                            'is_primary' => false,
+                            'proficiency_level' => 4,
+                            'notes' => 'Assigned during user update',
+                        ]);
+                    }
+                    
+                    // Services to remove
+                    $servicesToRemove = array_diff($currentServiceIds, $request->service_ids);
+                    if (!empty($servicesToRemove)) {
+                        \App\Models\StaffService::where('staff_id', $user->id)
+                            ->whereIn('service_id', $servicesToRemove)
+                            ->delete();
+                    }
+                } else {
+                    // If no services selected, remove all assignments
+                    \App\Models\StaffService::where('staff_id', $user->id)->delete();
+                }
+            }
+        } elseif (in_array($oldRole, ['nurse', 'aesthetician']) && !in_array($user->role, ['nurse', 'aesthetician'])) {
+            // If role changed from staff to non-staff, remove service assignments
+            \App\Models\StaffService::where('staff_id', $user->id)->delete();
+        }
 
         return redirect()
             ->route('admin.users.show', $user)
@@ -236,5 +326,103 @@ class UserController extends Controller
         return redirect()
             ->route('admin.users.index')
             ->with('success', "User {$status} successfully!");
+    }
+
+    /**
+     * Assign services to staff member based on role.
+     */
+    private function assignServicesToStaff(User $user, Request $request): void
+    {
+        if ($user->role === 'nurse') {
+            // Auto-assign Gluta service to nurses
+            $glutaService = \App\Models\Service::where('name', 'Gluta')->first();
+            if ($glutaService) {
+                \App\Models\StaffService::firstOrCreate(
+                    [
+                        'staff_id' => $user->id,
+                        'service_id' => $glutaService->id,
+                    ],
+                    [
+                        'is_primary' => true,
+                        'proficiency_level' => 5, // Expert level for default assignment
+                        'notes' => 'Auto-assigned Gluta service for nurse role',
+                    ]
+                );
+            }
+        } elseif ($user->role === 'aesthetician') {
+            // Assign selected services to aestheticians
+            if ($request->has('service_ids') && is_array($request->service_ids)) {
+                foreach ($request->service_ids as $serviceId) {
+                    \App\Models\StaffService::firstOrCreate(
+                        [
+                            'staff_id' => $user->id,
+                            'service_id' => $serviceId,
+                        ],
+                        [
+                            'is_primary' => false,
+                            'proficiency_level' => 4, // Advanced level for default assignment
+                            'notes' => 'Assigned during user creation',
+                        ]
+                    );
+                }
+            }
+        }
+    }
+
+    private function sendStaffCredentialsEmail(User $user, ?string $plainPassword): void
+    {
+        if (!$plainPassword) {
+            return;
+        }
+
+        try {
+            $loginUrl = route('login');
+            $htmlBody = view('emails.staff-credentials', [
+                'user' => $user,
+                'plainPassword' => $plainPassword,
+                'loginUrl' => $loginUrl,
+            ])->render();
+
+            $textBody = <<<TEXT
+Hi {$user->full_name},
+
+Welcome to K-Derma! Your staff account is ready.
+
+Email: {$user->email}
+Temporary Password: {$plainPassword}
+Sign in: {$loginUrl}
+
+Please sign in and change your password right away from the profile settings page.
+
+Thank you,
+K-Derma Booking System
+TEXT;
+
+            $emailSent = $this->phpMailerService->sendCustomEmail(
+                $user->email,
+                'Your K-Derma staff account credentials',
+                $htmlBody,
+                $textBody,
+                $user->full_name
+            );
+
+            if (!$emailSent) {
+                Log::warning('Staff credentials email could not be sent', [
+                    'user_id' => $user->id,
+                    'email' => $user->email,
+                ]);
+            }
+        } catch (\Throwable $exception) {
+            Log::error('Failed to send staff credentials email', [
+                'user_id' => $user->id,
+                'email' => $user->email,
+                'error' => $exception->getMessage(),
+            ]);
+        }
+    }
+
+    private function isStaffRole(?string $role): bool
+    {
+        return in_array($role, ['nurse', 'aesthetician'], true);
     }
 }

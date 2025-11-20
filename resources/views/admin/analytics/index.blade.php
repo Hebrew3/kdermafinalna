@@ -1,126 +1,908 @@
-<!DOCTYPE html>
-<html lang="{{ str_replace('_', '-', app()->getLocale()) }}">
-<head>
-    <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta name="csrf-token" content="{{ csrf_token() }}">
-    <title>{{ config('app.name', 'K-Derma') }} - Analytics</title>
+<x-app-layout>
+<x-mobile-header />
+<x-admin-sidebar />
 
-    <!-- Fonts -->
-    <link rel="preconnect" href="https://fonts.bunny.net">
-    <link href="https://fonts.bunny.net/css?family=inter:400,500,600&display=swap" rel="stylesheet" />
+@php
+    $monthlyTrendLabels = collect($monthlyTrends)->pluck('month');
+    $monthlyTrendRevenue = collect($monthlyTrends)->pluck('revenue');
+    $monthlyTrendAppointments = collect($monthlyTrends)->pluck('appointments');
+    $monthlyTrendClients = collect($monthlyTrends)->pluck('new_clients');
 
-    <!-- Scripts -->
-    @vite(['resources/css/app.css', 'resources/js/app.js'])
-</head>
-<body class="font-sans antialiased bg-gray-50">
-    <!-- Include Mobile Header -->
-    <x-mobile-header />
+    $statusDistribution = collect($appointmentData['status_distribution']);
+    $statusLabels = $statusDistribution->keys()->values();
+    $statusDisplayLabels = $statusLabels->map(function ($status) {
+        return ucwords(str_replace('_', ' ', $status));
+    });
+    $statusCounts = $statusDistribution->values();
 
-    <!-- Include Admin Sidebar -->
-    <x-admin-sidebar />
+    $serviceRevenueCollection = collect($serviceData['service_revenue']);
+    $topServiceLabels = $serviceRevenueCollection->pluck('name');
+    $topServiceRevenue = $serviceRevenueCollection->pluck('revenue');
 
-    <!-- Main Content -->
-    <div class="lg:ml-64">
-        <div class="p-8">
-            <!-- Page Header -->
-            <div class="mb-8">
-                <h1 class="text-3xl font-bold text-gray-900">Analytics Dashboard</h1>
-                <p class="text-gray-600 mt-2">Business insights and performance metrics</p>
+    $staffPerformanceCollection = collect($staffData['staff_performance']);
+    $staffPerformanceLabels = $staffPerformanceCollection->map(fn($staff) => $staff->name);
+    $staffPerformanceCounts = $staffPerformanceCollection->pluck('staff_appointments_count');
+
+    $topClientsCollection = collect($clientData['top_clients']);
+    $topClientLabels = $topClientsCollection->map(fn($client) => $client->name);
+    $topClientRevenue = $topClientsCollection->pluck('client_appointments_sum_total_amount');
+@endphp
+
+<div class="lg:ml-64">
+    <div class="p-8">
+        <!-- Page Header -->
+        <div class="mb-8">
+            <div class="bg-gradient-to-r from-pink-500 via-rose-500 to-pink-600 rounded-2xl shadow-xl p-8 text-white">
+                <div class="flex flex-col md:flex-row justify-between items-start md:items-center space-y-4 md:space-y-0">
+                    <div class="flex items-center space-x-4">
+                        <div class="p-4 bg-white/20 backdrop-blur-sm rounded-xl border border-white/30 shadow-lg">
+                            <svg class="w-8 h-8 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"></path>
+                            </svg>
+                        </div>
+                        <div>
+                            <h1 class="text-4xl font-bold mb-2">Analytics Dashboard</h1>
+                            <p class="text-pink-100 text-lg">Business insights and performance metrics</p>
+                        </div>
+                    </div>
+                    <div class="flex flex-col sm:flex-row space-y-2 sm:space-y-0 sm:space-x-3 w-full md:w-auto">
+                        <select id="periodSelect" class="bg-white/90 backdrop-blur-sm border-2 border-white/30 rounded-xl px-4 py-2.5 text-gray-900 font-medium focus:ring-2 focus:ring-white focus:border-white shadow-lg transition-all duration-200">
+                            <option value="7" {{ $period == '7' ? 'selected' : '' }}>Last 7 days</option>
+                            <option value="30" {{ $period == '30' ? 'selected' : '' }}>Last 30 days</option>
+                            <option value="90" {{ $period == '90' ? 'selected' : '' }}>Last 90 days</option>
+                            <option value="365" {{ $period == '365' ? 'selected' : '' }}>Last year</option>
+                        </select>
+                        <a href="{{ route('admin.analytics.export', ['period' => $period]) }}" class="bg-white text-pink-600 hover:bg-pink-50 font-semibold px-6 py-2.5 rounded-xl transition-all duration-200 shadow-lg hover:shadow-xl flex items-center justify-center space-x-2">
+                            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path>
+                            </svg>
+                            <span>Export Data</span>
+                        </a>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Key Metrics -->
+        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
+            <div class="bg-gradient-to-br from-green-500 to-emerald-600 rounded-2xl shadow-xl p-6 text-white hover:shadow-2xl transition-all duration-300 transform hover:-translate-y-1">
+                <div class="flex items-center justify-between mb-4">
+                    <div class="p-3 bg-white/20 backdrop-blur-sm rounded-xl border border-white/30">
+                        <svg class="w-7 h-7 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1"></path>
+                        </svg>
+                    </div>
+                    <span class="text-sm font-semibold bg-white/20 backdrop-blur-sm px-3 py-1 rounded-full border border-white/30">
+                        {{ $revenueData['growth_percentage'] >= 0 ? '↑' : '↓' }} {{ abs($revenueData['growth_percentage']) }}%
+                    </span>
+                </div>
+                <p class="text-green-100 text-sm font-medium mb-1">Total Revenue</p>
+                <p class="text-3xl font-bold mb-2">₱{{ number_format($revenueData['total_revenue'], 2) }}</p>
+                <p class="text-green-100 text-xs">Revenue growth</p>
             </div>
 
-            <!-- Analytics Content -->
-            <div class="grid grid-cols-1 lg:grid-cols-2 gap-8">
-                <!-- Revenue Chart -->
-                <div class="bg-white rounded-lg shadow-lg p-6">
-                    <h2 class="text-xl font-semibold text-gray-800 mb-4">Monthly Revenue</h2>
-                    <div class="h-64 bg-gradient-to-br from-pink-50 to-rose-50 rounded-lg flex items-center justify-center">
-                        <div class="text-center">
-                            <div class="text-3xl font-bold text-pink-600 mb-2">$24,580</div>
-                            <div class="text-gray-600">This Month</div>
-                            <div class="text-green-600 text-sm mt-2">↑ 12% from last month</div>
+            <div class="bg-gradient-to-br from-blue-500 to-indigo-600 rounded-2xl shadow-xl p-6 text-white hover:shadow-2xl transition-all duration-300 transform hover:-translate-y-1">
+                <div class="flex items-center justify-between mb-4">
+                    <div class="p-3 bg-white/20 backdrop-blur-sm rounded-xl border border-white/30">
+                        <svg class="w-7 h-7 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"></path>
+                        </svg>
+                    </div>
+                    <span class="text-sm font-semibold bg-white/20 backdrop-blur-sm px-3 py-1 rounded-full border border-white/30">
+                        {{ $appointmentData['completion_rate'] }}%
+                    </span>
+                </div>
+                <p class="text-blue-100 text-sm font-medium mb-1">Total Appointments</p>
+                <p class="text-3xl font-bold mb-2">{{ $appointmentData['total_appointments'] }}</p>
+                <p class="text-blue-100 text-xs">Completion rate</p>
+            </div>
+
+            <div class="bg-gradient-to-br from-purple-500 to-violet-600 rounded-2xl shadow-xl p-6 text-white hover:shadow-2xl transition-all duration-300 transform hover:-translate-y-1">
+                <div class="flex items-center justify-between mb-4">
+                    <div class="p-3 bg-white/20 backdrop-blur-sm rounded-xl border border-white/30">
+                        <svg class="w-7 h-7 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197m13.5-9a2.5 2.5 0 11-5 0 2.5 2.5 0 015 0z"></path>
+                        </svg>
+                    </div>
+                    <span class="text-sm font-semibold bg-white/20 backdrop-blur-sm px-3 py-1 rounded-full border border-white/30">
+                        +{{ $clientData['new_clients'] }}
+                    </span>
+                </div>
+                <p class="text-purple-100 text-sm font-medium mb-1">Active Clients</p>
+                <p class="text-3xl font-bold mb-2">{{ $clientData['active_clients'] }}</p>
+                <p class="text-purple-100 text-xs">New this period</p>
+            </div>
+
+            <div class="bg-gradient-to-br from-amber-500 to-orange-600 rounded-2xl shadow-xl p-6 text-white hover:shadow-2xl transition-all duration-300 transform hover:-translate-y-1">
+                <div class="flex items-center justify-between mb-4">
+                    <div class="p-3 bg-white/20 backdrop-blur-sm rounded-xl border border-white/30">
+                        <svg class="w-7 h-7 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"></path>
+                        </svg>
+                    </div>
+                </div>
+                <p class="text-amber-100 text-sm font-medium mb-1">Avg Order Value</p>
+                <p class="text-3xl font-bold mb-2">₱{{ number_format($revenueData['avg_order_value'], 2) }}</p>
+                <p class="text-amber-100 text-xs">Per appointment</p>
+            </div>
+        </div>
+
+        <!-- Charts and Analytics -->
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-8 mb-8">
+            <!-- Monthly Trends -->
+            <div class="bg-white rounded-xl shadow-sm p-6">
+                <div class="flex items-center justify-between mb-4">
+                    <div>
+                        <h2 class="text-xl font-semibold text-gray-800">Monthly Trends</h2>
+                        <p class="text-sm text-gray-500">Revenue vs appointments across the last 12 months</p>
+                    </div>
+                    <span class="text-xs font-semibold uppercase tracking-wide text-pink-600 bg-pink-50 px-3 py-1 rounded-full">Live</span>
+                </div>
+                <div class="h-72">
+                    <canvas id="monthlyTrendsChart"></canvas>
+                </div>
+                <div class="mt-6 space-y-3">
+                    @foreach($monthlyTrends as $trend)
+                    <div class="flex justify-between items-center p-3 bg-gray-50 rounded-lg">
+                        <div class="font-medium text-gray-800">{{ $trend['month'] }}</div>
+                        <div class="flex space-x-4 text-sm">
+                            <span class="text-green-600 font-semibold">₱{{ number_format($trend['revenue'], 0) }}</span>
+                            <span class="text-blue-600">{{ $trend['appointments'] }} appts</span>
+                            <span class="text-purple-600">{{ $trend['new_clients'] }} clients</span>
+                        </div>
+                    </div>
+                    @endforeach
+                </div>
+            </div>
+
+            <!-- Appointment Status Distribution -->
+            <div class="bg-white rounded-xl shadow-sm p-6">
+                <div class="flex items-center justify-between mb-4">
+                    <div>
+                        <h2 class="text-xl font-semibold text-gray-800">Appointment Status</h2>
+                        <p class="text-sm text-gray-500">Share of appointments per status</p>
+                    </div>
+                    <span class="text-xs font-semibold uppercase tracking-wide text-indigo-600 bg-indigo-50 px-3 py-1 rounded-full">Current Period</span>
+                </div>
+                <div class="grid grid-cols-1 xl:grid-cols-2 gap-6">
+                    <div class="h-72 flex items-center justify-center">
+                        <canvas id="appointmentStatusChart"></canvas>
+                    </div>
+                    <div class="space-y-3">
+                        @foreach($appointmentData['status_distribution'] as $status => $count)
+                        <div class="flex justify-between items-center p-3 bg-gray-50 rounded-lg">
+                            <div>
+                                <div class="font-medium text-gray-800">{{ ucfirst(str_replace('_', ' ', $status)) }}</div>
+                                <div class="text-xs text-gray-500">{{ $appointmentData['total_appointments'] > 0 ? round(($count / $appointmentData['total_appointments']) * 100, 1) : 0 }}% of total</div>
+                            </div>
+                            <div class="text-lg font-bold text-gray-900">{{ $count }}</div>
+                        </div>
+                        @endforeach
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Detailed Analytics -->
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-8">
+            <!-- Top Services -->
+            <div class="bg-white rounded-xl shadow-sm p-6">
+                <div class="flex items-center justify-between mb-4">
+                    <div>
+                        <h2 class="text-xl font-semibold text-gray-800">Top Services by Revenue</h2>
+                        <p class="text-sm text-gray-500">Focus on the biggest earners</p>
+                    </div>
+                    <span class="text-xs font-semibold uppercase tracking-wide text-purple-600 bg-purple-50 px-3 py-1 rounded-full">Revenue</span>
+                </div>
+                @if($topServiceLabels->isNotEmpty())
+                <div class="h-80">
+                    <canvas id="topServicesChart"></canvas>
+                </div>
+                @else
+                <p class="text-gray-500 text-center py-4">No service data available for this period.</p>
+                @endif
+            </div>
+
+            <!-- Staff Performance -->
+            <div class="bg-white rounded-xl shadow-sm p-6">
+                <div class="flex items-center justify-between mb-4">
+                    <div>
+                        <h2 class="text-xl font-semibold text-gray-800">Staff Performance</h2>
+                        <p class="text-sm text-gray-500">Completed appointments per staff</p>
+                    </div>
+                    <span class="text-xs font-semibold uppercase tracking-wide text-blue-600 bg-blue-50 px-3 py-1 rounded-full">Productivity</span>
+                </div>
+                @if($staffPerformanceLabels->isNotEmpty())
+                <div class="h-80">
+                    <canvas id="staffPerformanceChart"></canvas>
+                </div>
+                @else
+                <p class="text-gray-500 text-center py-4">No staff data available for this period.</p>
+                @endif
+            </div>
+
+            <!-- Top Clients -->
+            <div class="bg-white rounded-xl shadow-sm p-6">
+                <div class="flex items-center justify-between mb-4">
+                    <div>
+                        <h2 class="text-xl font-semibold text-gray-800">Top Clients</h2>
+                        <p class="text-sm text-gray-500">Highest spenders this period</p>
+                    </div>
+                    <span class="text-xs font-semibold uppercase tracking-wide text-emerald-600 bg-emerald-50 px-3 py-1 rounded-full">VIP</span>
+                </div>
+                @if($topClientLabels->isNotEmpty())
+                <div class="h-80">
+                    <canvas id="topClientsChart"></canvas>
+                </div>
+                @else
+                <p class="text-gray-500 text-center py-4">No client data available for this period.</p>
+                @endif
+            </div>
+
+            <!-- Inventory Overview -->
+            <div class="bg-white rounded-xl shadow-sm p-6">
+                <h2 class="text-xl font-semibold text-gray-800 mb-4">Inventory Overview</h2>
+                <div class="space-y-4">
+                    <div class="flex justify-between items-center p-3 bg-blue-50 rounded-lg">
+                        <div class="font-medium text-gray-800">Total Items</div>
+                        <div class="text-lg font-bold text-blue-600">{{ $inventoryData['total_items'] }}</div>
+                    </div>
+                    <div class="flex justify-between items-center p-3 bg-red-50 rounded-lg">
+                        <div class="font-medium text-gray-800">Low Stock Items</div>
+                        <div class="text-lg font-bold text-red-600">{{ $inventoryData['low_stock_items'] }}</div>
+                    </div>
+                    <div class="flex justify-between items-center p-3 bg-yellow-50 rounded-lg">
+                        <div class="font-medium text-gray-800">Expiring Soon</div>
+                        <div class="text-lg font-bold text-yellow-600">{{ $inventoryData['expiring_soon_items'] }}</div>
+                    </div>
+                    <div class="flex justify-between items-center p-3 bg-green-50 rounded-lg">
+                        <div class="font-medium text-gray-800">Total Value</div>
+                        <div class="text-lg font-bold text-green-600">₱{{ number_format($inventoryData['total_inventory_value'], 0) }}</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Visualization Charts Section -->
+        <div class="mt-10">
+            <!-- Section Header -->
+            <div class="mb-8">
+                <div class="flex items-center space-x-3 mb-2">
+                    <div class="p-2 bg-gradient-to-br from-pink-500 to-rose-500 rounded-lg shadow-lg">
+                        <svg class="w-6 h-6 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"></path>
+                        </svg>
+                    </div>
+                    <div>
+                        <h2 class="text-3xl font-bold text-gray-900">Analytics Visualizations</h2>
+                        <p class="text-gray-600 mt-1">Interactive charts and insights for better decision making</p>
+                    </div>
+                </div>
+            </div>
+            
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-8 mb-8">
+                <!-- Staff Scheduling - Services Completed by Each Staff Member -->
+                <div class="bg-gradient-to-br from-white to-pink-50 rounded-2xl shadow-lg border border-pink-100 p-6 hover:shadow-xl transition-shadow duration-300">
+                    <div class="flex items-center justify-between mb-6">
+                        <div class="flex items-center space-x-3">
+                            <div class="p-3 bg-gradient-to-br from-pink-500 to-rose-500 rounded-xl shadow-md">
+                                <svg class="w-6 h-6 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z"></path>
+                                </svg>
+                            </div>
+                            <div>
+                                <h3 class="text-xl font-bold text-gray-900">Staff Scheduling Analytics</h3>
+                                <p class="text-sm text-gray-600">Services completed by each staff member</p>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="bg-white rounded-xl p-4 shadow-inner border border-gray-100">
+                        <div class="h-80">
+                            <canvas id="staffSchedulingChart"></canvas>
                         </div>
                     </div>
                 </div>
 
-                <!-- Appointments Chart -->
-                <div class="bg-white rounded-lg shadow-lg p-6">
-                    <h2 class="text-xl font-semibold text-gray-800 mb-4">Appointments</h2>
-                    <div class="h-64 bg-gradient-to-br from-blue-50 to-indigo-50 rounded-lg flex items-center justify-center">
-                        <div class="text-center">
-                            <div class="text-3xl font-bold text-blue-600 mb-2">156</div>
-                            <div class="text-gray-600">This Month</div>
-                            <div class="text-green-600 text-sm mt-2">↑ 8% from last month</div>
+                <!-- Services - Highest Demand Per Month -->
+                <div class="bg-gradient-to-br from-white to-blue-50 rounded-2xl shadow-lg border border-blue-100 p-6 hover:shadow-xl transition-shadow duration-300">
+                    <div class="flex items-center justify-between mb-6">
+                        <div class="flex items-center space-x-3">
+                            <div class="p-3 bg-gradient-to-br from-blue-500 to-indigo-500 rounded-xl shadow-md">
+                                <svg class="w-6 h-6 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"></path>
+                                </svg>
+                            </div>
+                            <div>
+                                <h3 class="text-xl font-bold text-gray-900">Services Analytics</h3>
+                                <p class="text-sm text-gray-600">Service demand per month (Top 5 services)</p>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="bg-white rounded-xl p-4 shadow-inner border border-gray-100">
+                        <div class="h-80">
+                            <canvas id="servicesMonthlyChart"></canvas>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Product Sales Analytics -->
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-8 mb-8">
+                <!-- Top Selling Products -->
+                <div class="bg-gradient-to-br from-white to-green-50 rounded-2xl shadow-lg border border-green-100 p-6 hover:shadow-xl transition-shadow duration-300">
+                    <div class="flex items-center justify-between mb-6">
+                        <div class="flex items-center space-x-3">
+                            <div class="p-3 bg-gradient-to-br from-green-500 to-emerald-500 rounded-xl shadow-md">
+                                <svg class="w-6 h-6 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 3h2l.4 2M7 13h10l4-8H5.4M7 13L5.4 5M7 13l-2.293 2.293c-.63.63-.184 1.707.707 1.707H17m0 0a2 2 0 100 4 2 2 0 000-4zm-8 2a2 2 0 11-4 0 2 2 0 014 0z"></path>
+                                </svg>
+                            </div>
+                            <div>
+                                <h3 class="text-xl font-bold text-gray-900">Product Sales Analytics</h3>
+                                <p class="text-sm text-gray-600">Top-selling products and sales volume</p>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="bg-white rounded-xl p-4 shadow-inner border border-gray-100">
+                        <div class="h-80">
+                            <canvas id="productSalesChart"></canvas>
                         </div>
                     </div>
                 </div>
 
-                <!-- Top Services -->
-                <div class="bg-white rounded-lg shadow-lg p-6">
-                    <h2 class="text-xl font-semibold text-gray-800 mb-4">Top Services</h2>
-                    <div class="space-y-4">
-                        <div class="flex justify-between items-center p-3 bg-pink-50 rounded-lg">
-                            <div>
-                                <div class="font-medium text-gray-800">Facial Treatment</div>
-                                <div class="text-sm text-gray-600">45 bookings</div>
+                <!-- Reorder Alerts -->
+                <div class="bg-gradient-to-br from-white to-red-50 rounded-2xl shadow-lg border border-red-100 p-6 hover:shadow-xl transition-shadow duration-300">
+                    <div class="flex items-center justify-between mb-6">
+                        <div class="flex items-center space-x-3">
+                            <div class="p-3 bg-gradient-to-br from-red-500 to-rose-500 rounded-xl shadow-md">
+                                <svg class="w-6 h-6 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"></path>
+                                </svg>
                             </div>
-                            <div class="text-lg font-bold text-pink-600">$5,400</div>
-                        </div>
-                        <div class="flex justify-between items-center p-3 bg-blue-50 rounded-lg">
                             <div>
-                                <div class="font-medium text-gray-800">Skin Consultation</div>
-                                <div class="text-sm text-gray-600">38 bookings</div>
+                                <h3 class="text-xl font-bold text-gray-900">Reorder Alerts</h3>
+                                <p class="text-sm text-gray-600">Products that need to be reordered</p>
                             </div>
-                            <div class="text-lg font-bold text-blue-600">$3,040</div>
                         </div>
-                        <div class="flex justify-between items-center p-3 bg-green-50 rounded-lg">
-                            <div>
-                                <div class="font-medium text-gray-800">Laser Treatment</div>
-                                <div class="text-sm text-gray-600">22 bookings</div>
-                            </div>
-                            <div class="text-lg font-bold text-green-600">$6,600</div>
-                        </div>
+                        @if(count($productSalesData['reorder_alerts']) > 0)
+                        <span class="inline-flex items-center px-3 py-1 rounded-full text-sm font-bold bg-red-100 text-red-800 border border-red-200">
+                            {{ count($productSalesData['reorder_alerts']) }} Alert{{ count($productSalesData['reorder_alerts']) > 1 ? 's' : '' }}
+                        </span>
+                        @endif
                     </div>
-                </div>
-
-                <!-- Staff Performance -->
-                <div class="bg-white rounded-lg shadow-lg p-6">
-                    <h2 class="text-xl font-semibold text-gray-800 mb-4">Staff Performance</h2>
-                    <div class="space-y-4">
-                        <div class="flex justify-between items-center p-3 bg-pink-50 rounded-lg">
-                            <div>
-                                <div class="font-medium text-gray-800">Emily Chen</div>
-                                <div class="text-sm text-gray-600">Senior Aesthetician</div>
+                    <div class="max-h-80 overflow-y-auto custom-scrollbar">
+                        @if(count($productSalesData['reorder_alerts']) > 0)
+                        <div class="space-y-3">
+                            @foreach($productSalesData['reorder_alerts'] as $alert)
+                            <div class="group p-4 bg-white border-2 border-red-200 rounded-xl hover:border-red-400 hover:shadow-md transition-all duration-200">
+                                <div class="flex justify-between items-start">
+                                    <div class="flex-1">
+                                        <div class="flex items-center space-x-2 mb-2">
+                                            <h4 class="font-bold text-gray-900 text-lg">{{ $alert['name'] }}</h4>
+                                            <span class="inline-flex items-center px-2 py-0.5 rounded text-xs font-semibold bg-red-100 text-red-800">
+                                                Low Stock
+                                            </span>
+                                        </div>
+                                        <p class="text-sm text-gray-500 mb-3">
+                                            <span class="font-medium">SKU:</span> {{ $alert['sku'] }}
+                                        </p>
+                                        <div class="grid grid-cols-2 gap-3">
+                                            <div class="p-2 bg-red-50 rounded-lg border border-red-100">
+                                                <p class="text-xs font-medium text-gray-600 mb-1">Current Stock</p>
+                                                <p class="text-lg font-bold text-red-600">{{ $alert['current_stock'] }}</p>
+                                            </div>
+                                            <div class="p-2 bg-gray-50 rounded-lg border border-gray-200">
+                                                <p class="text-xs font-medium text-gray-600 mb-1">Minimum Required</p>
+                                                <p class="text-lg font-bold text-gray-900">{{ $alert['minimum_stock'] }}</p>
+                                            </div>
+                                        </div>
+                                    </div>
+                                    <div class="ml-4 flex items-center">
+                                        <span class="inline-flex items-center px-3 py-1.5 rounded-full text-sm font-bold bg-red-100 text-red-800 border border-red-300 whitespace-nowrap">
+                                            Need: {{ $alert['needed'] }}
+                                        </span>
+                                    </div>
+                                </div>
                             </div>
-                            <div class="text-right">
-                                <div class="text-lg font-bold text-pink-600">42</div>
-                                <div class="text-sm text-gray-600">appointments</div>
-                            </div>
+                            @endforeach
                         </div>
-                        <div class="flex justify-between items-center p-3 bg-blue-50 rounded-lg">
-                            <div>
-                                <div class="font-medium text-gray-800">Michael Rodriguez</div>
-                                <div class="text-sm text-gray-600">Aesthetician</div>
+                        @else
+                        <div class="text-center py-12 bg-white rounded-xl border-2 border-dashed border-green-200">
+                            <div class="inline-flex items-center justify-center w-16 h-16 bg-green-100 rounded-full mb-4">
+                                <svg class="w-8 h-8 text-green-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"></path>
+                                </svg>
                             </div>
-                            <div class="text-right">
-                                <div class="text-lg font-bold text-blue-600">38</div>
-                                <div class="text-sm text-gray-600">appointments</div>
-                            </div>
+                            <h4 class="text-lg font-bold text-gray-900 mb-2">All Products Well-Stocked!</h4>
+                            <p class="text-sm text-gray-500">No reorder alerts at this time</p>
                         </div>
-                        <div class="flex justify-between items-center p-3 bg-green-50 rounded-lg">
-                            <div>
-                                <div class="font-medium text-gray-800">Sarah Johnson</div>
-                                <div class="text-sm text-gray-600">Laser Specialist</div>
-                            </div>
-                            <div class="text-right">
-                                <div class="text-lg font-bold text-green-600">28</div>
-                                <div class="text-sm text-gray-600">appointments</div>
-                            </div>
-                        </div>
+                        @endif
                     </div>
                 </div>
             </div>
         </div>
     </div>
-</body>
-</html>
+</div>
+
+<!-- Chart.js -->
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+
+<style>
+    .custom-scrollbar::-webkit-scrollbar {
+        width: 8px;
+    }
+    .custom-scrollbar::-webkit-scrollbar-track {
+        background: #f1f1f1;
+        border-radius: 10px;
+    }
+    .custom-scrollbar::-webkit-scrollbar-thumb {
+        background: #ec4899;
+        border-radius: 10px;
+    }
+    .custom-scrollbar::-webkit-scrollbar-thumb:hover {
+        background: #db2777;
+    }
+</style>
+
+<script>
+    // Handle period selection change
+    document.getElementById('periodSelect').addEventListener('change', function() {
+        const period = this.value;
+        window.location.href = `{{ route('admin.analytics') }}?period=${period}`;
+    });
+
+    // Monthly Trends Chart (Revenue vs Appointments)
+    const monthlyTrendLabels = @json($monthlyTrendLabels);
+    const monthlyTrendRevenue = @json($monthlyTrendRevenue);
+    const monthlyTrendAppointments = @json($monthlyTrendAppointments);
+    const monthlyTrendClients = @json($monthlyTrendClients);
+
+    const monthlyTrendsCtx = document.getElementById('monthlyTrendsChart').getContext('2d');
+    new Chart(monthlyTrendsCtx, {
+        data: {
+            labels: monthlyTrendLabels,
+            datasets: [
+                {
+                    type: 'bar',
+                    label: 'Revenue (₱)',
+                    data: monthlyTrendRevenue,
+                    backgroundColor: 'rgba(236, 72, 153, 0.8)',
+                    borderColor: 'rgba(236, 72, 153, 1)',
+                    borderWidth: 2,
+                    borderRadius: 6,
+                    yAxisID: 'y',
+                },
+                {
+                    type: 'line',
+                    label: 'Appointments',
+                    data: monthlyTrendAppointments,
+                    borderColor: 'rgba(59, 130, 246, 1)',
+                    backgroundColor: 'rgba(59, 130, 246, 0.15)',
+                    borderWidth: 2,
+                    tension: 0.4,
+                    fill: true,
+                    yAxisID: 'y1',
+                },
+                {
+                    type: 'line',
+                    label: 'New Clients',
+                    data: monthlyTrendClients,
+                    borderColor: 'rgba(16, 185, 129, 1)',
+                    backgroundColor: 'rgba(16, 185, 129, 0.1)',
+                    borderWidth: 2,
+                    borderDash: [6, 4],
+                    tension: 0.4,
+                    fill: true,
+                    yAxisID: 'y1',
+                }
+            ]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: {
+                legend: {
+                    position: 'top',
+                },
+                tooltip: {
+                    mode: 'index',
+                    intersect: false,
+                    callbacks: {
+                        label: function(context) {
+                            if (context.dataset.label.includes('Revenue')) {
+                                return `${context.dataset.label}: ₱${Number(context.parsed.y).toLocaleString()}`;
+                            }
+                            return `${context.dataset.label}: ${context.parsed.y}`;
+                        }
+                    }
+                }
+            },
+            interaction: {
+                mode: 'nearest',
+                axis: 'x',
+                intersect: false
+            },
+            scales: {
+                y: {
+                    beginAtZero: true,
+                    title: {
+                        display: true,
+                        text: 'Revenue (₱)'
+                    },
+                    ticks: {
+                        callback: function(value) {
+                            return '₱' + Number(value).toLocaleString();
+                        }
+                    }
+                },
+                y1: {
+                    beginAtZero: true,
+                    position: 'right',
+                    grid: {
+                        drawOnChartArea: false,
+                    },
+                    title: {
+                        display: true,
+                        text: 'Appointments / Clients'
+                    },
+                    ticks: {
+                        stepSize: 5,
+                    }
+                }
+            }
+        }
+    });
+
+    const chartPalette = ['#ec4899', '#a855f7', '#3b82f6', '#10b981', '#f97316', '#f43f5e', '#0ea5e9', '#facc15'];
+
+    const formatCurrency = (value) => '₱' + Number(value ?? 0).toLocaleString();
+
+    // Appointment Status Doughnut Chart
+    const statusKeys = @json($statusLabels);
+    const statusDisplayLabels = @json($statusDisplayLabels);
+    const statusCounts = @json($statusCounts);
+    const statusPalette = {
+        pending: '#F59E0B',
+        confirmed: '#10B981',
+        in_progress: '#3B82F6',
+        completed: '#8B5CF6',
+        cancelled: '#EF4444',
+        no_show: '#6B7280',
+        rescheduled: '#14B8A6'
+    };
+    const statusColors = statusKeys.map(key => statusPalette[key] ?? '#94A3B8');
+
+    const appointmentStatusCtx = document.getElementById('appointmentStatusChart').getContext('2d');
+    new Chart(appointmentStatusCtx, {
+        type: 'doughnut',
+        data: {
+            labels: statusDisplayLabels,
+            datasets: [{
+                data: statusCounts,
+                backgroundColor: statusColors,
+                hoverOffset: 10,
+                borderWidth: 0,
+                cutout: '65%'
+            }]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: {
+                legend: {
+                    position: 'bottom',
+                    labels: {
+                        usePointStyle: true,
+                        padding: 16
+                    }
+                }
+            }
+        }
+    });
+
+    // Helper to build horizontal bar charts
+    function createHorizontalBarChart({ canvasId, labels, data, datasetLabel, isCurrency = false }) {
+        const canvas = document.getElementById(canvasId);
+        if (!canvas) return;
+
+        const colors = labels.map((_, idx) => chartPalette[idx % chartPalette.length]);
+
+        new Chart(canvas.getContext('2d'), {
+            type: 'bar',
+            data: {
+                labels: labels,
+                datasets: [{
+                    label: datasetLabel,
+                    data: data,
+                    backgroundColor: colors,
+                    borderWidth: 0,
+                    borderRadius: 8,
+                }]
+            },
+            options: {
+                indexAxis: 'y',
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: {
+                    legend: { display: false },
+                    tooltip: {
+                        callbacks: {
+                            label: function(context) {
+                                const value = context.parsed.x;
+                                return isCurrency ? formatCurrency(value) : `${value} ${datasetLabel.toLowerCase()}`;
+                            }
+                        }
+                    }
+                },
+                scales: {
+                    x: {
+                        beginAtZero: true,
+                        ticks: {
+                            callback: function(value) {
+                                return isCurrency ? formatCurrency(value) : value;
+                            }
+                        },
+                        grid: {
+                            color: 'rgba(148, 163, 184, 0.2)'
+                        }
+                    },
+                    y: {
+                        ticks: {
+                            autoSkip: false,
+                        },
+                        grid: {
+                            display: false
+                        }
+                    }
+                }
+            }
+        });
+    }
+
+    // Top Services by Revenue (Horizontal Bar)
+    createHorizontalBarChart({
+        canvasId: 'topServicesChart',
+        labels: @json($topServiceLabels),
+        data: @json($topServiceRevenue),
+        datasetLabel: 'Revenue',
+        isCurrency: true
+    });
+
+    // Staff Performance (Horizontal Bar)
+    createHorizontalBarChart({
+        canvasId: 'staffPerformanceChart',
+        labels: @json($staffPerformanceLabels),
+        data: @json($staffPerformanceCounts),
+        datasetLabel: 'Appointments Completed'
+    });
+
+    // Top Clients by Revenue (Horizontal Bar)
+    createHorizontalBarChart({
+        canvasId: 'topClientsChart',
+        labels: @json($topClientLabels),
+        data: @json($topClientRevenue),
+        datasetLabel: 'Revenue',
+        isCurrency: true
+    });
+
+    // Staff Scheduling Chart (Bar Chart)
+    const staffSchedulingCtx = document.getElementById('staffSchedulingChart').getContext('2d');
+    new Chart(staffSchedulingCtx, {
+        type: 'bar',
+        data: {
+            labels: @json($staffSchedulingData['staff']),
+            datasets: [{
+                label: 'Services Completed',
+                data: @json($staffSchedulingData['services_completed']),
+                backgroundColor: 'rgba(236, 72, 153, 0.8)',
+                borderColor: 'rgba(236, 72, 153, 1)',
+                borderWidth: 2,
+                borderRadius: 8,
+            }]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: {
+                legend: {
+                    display: true,
+                    position: 'top',
+                },
+                tooltip: {
+                    callbacks: {
+                        label: function(context) {
+                            return 'Services: ' + context.parsed.y;
+                        }
+                    }
+                }
+            },
+            scales: {
+                y: {
+                    beginAtZero: true,
+                    ticks: {
+                        stepSize: 1,
+                        precision: 0
+                    },
+                    title: {
+                        display: true,
+                        text: 'Number of Services Completed'
+                    }
+                },
+                x: {
+                    title: {
+                        display: true,
+                        text: 'Staff Members'
+                    }
+                }
+            }
+        }
+    });
+
+    // Services Monthly Chart (Line Chart)
+    const servicesMonthlyCtx = document.getElementById('servicesMonthlyChart').getContext('2d');
+    
+    // Prepare data for top services across months
+    const topServicesLabels = @json($servicesMonthlyData['top_services']);
+    const months = @json($servicesMonthlyData['months']);
+    
+    // Create datasets for top 5 services
+    const top5Services = topServicesLabels.slice(0, 5);
+    const datasets = top5Services.map((serviceName, index) => {
+        const colors = [
+            'rgba(236, 72, 153, 0.8)',  // pink
+            'rgba(59, 130, 246, 0.8)',  // blue
+            'rgba(16, 185, 129, 0.8)',  // green
+            'rgba(139, 92, 246, 0.8)',  // purple
+            'rgba(245, 158, 11, 0.8)',  // yellow
+        ];
+        
+        const data = months.map(month => {
+            const monthData = @json($servicesMonthlyData['services_data']).find(m => m.month === month);
+            if (monthData) {
+                const serviceIndex = monthData.services.indexOf(serviceName);
+                return serviceIndex !== -1 ? monthData.counts[serviceIndex] : 0;
+            }
+            return 0;
+        });
+        
+        return {
+            label: serviceName,
+            data: data,
+            borderColor: colors[index],
+            backgroundColor: colors[index].replace('0.8', '0.1'),
+            borderWidth: 2,
+            fill: true,
+            tension: 0.4
+        };
+    });
+
+    new Chart(servicesMonthlyCtx, {
+        type: 'line',
+        data: {
+            labels: months,
+            datasets: datasets
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: {
+                legend: {
+                    display: true,
+                    position: 'top',
+                },
+                tooltip: {
+                    mode: 'index',
+                    intersect: false,
+                }
+            },
+            scales: {
+                y: {
+                    beginAtZero: true,
+                    ticks: {
+                        stepSize: 1,
+                        precision: 0
+                    },
+                    title: {
+                        display: true,
+                        text: 'Number of Appointments'
+                    }
+                },
+                x: {
+                    title: {
+                        display: true,
+                        text: 'Month'
+                    }
+                }
+            },
+            interaction: {
+                mode: 'nearest',
+                axis: 'x',
+                intersect: false
+            }
+        }
+    });
+
+    // Product Sales Chart (Bar Chart)
+    const productSalesCtx = document.getElementById('productSalesChart').getContext('2d');
+    new Chart(productSalesCtx, {
+        type: 'bar',
+        data: {
+            labels: @json($productSalesData['top_products']),
+            datasets: [{
+                label: 'Quantity Sold',
+                data: @json($productSalesData['top_products_quantities']),
+                backgroundColor: 'rgba(16, 185, 129, 0.8)',
+                borderColor: 'rgba(16, 185, 129, 1)',
+                borderWidth: 2,
+                borderRadius: 8,
+                yAxisID: 'y',
+            }, {
+                label: 'Revenue (₱)',
+                data: @json($productSalesData['top_products_revenue']),
+                type: 'line',
+                borderColor: 'rgba(236, 72, 153, 1)',
+                backgroundColor: 'rgba(236, 72, 153, 0.1)',
+                borderWidth: 2,
+                fill: false,
+                yAxisID: 'y1',
+            }]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: {
+                legend: {
+                    display: true,
+                    position: 'top',
+                },
+                tooltip: {
+                    callbacks: {
+                        label: function(context) {
+                            if (context.datasetIndex === 0) {
+                                return 'Quantity: ' + context.parsed.y;
+                            } else {
+                                return 'Revenue: ₱' + context.parsed.y.toFixed(2);
+                            }
+                        }
+                    }
+                }
+            },
+            scales: {
+                y: {
+                    type: 'linear',
+                    display: true,
+                    position: 'left',
+                    beginAtZero: true,
+                    ticks: {
+                        stepSize: 1,
+                        precision: 0
+                    },
+                    title: {
+                        display: true,
+                        text: 'Quantity Sold'
+                    }
+                },
+                y1: {
+                    type: 'linear',
+                    display: true,
+                    position: 'right',
+                    beginAtZero: true,
+                    grid: {
+                        drawOnChartArea: false,
+                    },
+                    title: {
+                        display: true,
+                        text: 'Revenue (₱)'
+                    }
+                },
+                x: {
+                    title: {
+                        display: true,
+                        text: 'Products'
+                    }
+                }
+            }
+        }
+    });
+</script>
+</x-app-layout>
